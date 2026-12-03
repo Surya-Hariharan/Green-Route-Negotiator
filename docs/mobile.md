@@ -1,0 +1,33 @@
+# Mobile app
+
+Expo SDK 54 / React Native, React Navigation, `react-native-maps`.
+
+## Screens
+
+Tabs: Home, Trip Workspace, How It Works, Profile. Log in and sign up open as modals. Screens other than Home are loaded
+on first use. Planning works without an account, under a random device id.
+
+## State
+
+- `providers/SessionProvider.tsx`: session, planning id and the spoken-recommendation setting. The token is in the OS
+  keystore; it is discarded only when the server rejects it.
+- `screens/useTrip.ts`: everything about the trip on screen. Responses for an earlier trip are ignored.
+
+## Voice flow
+
+Hold the mic → record → `/voice/transcribe` → `/voice/interpret` → `/trips/baseline` → `/voice/narrate` → trip screen.
+
+- Needs `ELEVENLABS_API_KEY` on the backend.
+- The microphone permission is requested on first press.
+- Closing the sheet cancels every remaining step.
+- If server audio is missing or does not start, the device voice reads the script.
+- Narration failure never fails the trip.
+
+## Configuration
+
+| Variable | Use |
+|---|---|
+| `GOOGLE_MAPS_API_KEY` | Native map, applied at build time |
+| `EXPO_PUBLIC_API_URL` | Backend address for builds; unset in development |
+
+After changing native dependencies, icons or `app.config.js`, run `npx expo prebuild --clean` and rebuild.
