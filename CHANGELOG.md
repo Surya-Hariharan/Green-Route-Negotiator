@@ -1,0 +1,41 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), with
+[semantic versioning](https://semver.org/).
+
+## [Unreleased] – 3.0.0
+
+### Added
+
+- Voice endpoints in the main backend, so mobile voice planning targets one API.
+- `/users/me/impact` and `/users/me/preference`.
+- Backend tests, repository checks, CI workflow, and documentation under `docs/`.
+- A web button for the traffic surge.
+
+### Changed
+
+- **License changed from MIT to Apache 2.0.**
+- Codebase rewritten to roughly a third of its previous size, with a flat backend layout.
+- Files and directories renamed to one convention.
+- Tokens are signed with `JWT_SECRET` and last 7 days; earlier tokens are invalid. New passwords need 8 characters.
+- Account ids come from the token.
+- Bus and metro no longer snap to distant stations; metro is unavailable away from known ones.
+- Smaller images and lazy loading for faster startup.
+
+### Fixed
+
+- Clean backend install failing and the web build not compiling.
+- Weather adjustments breaking web searches; weather missing from responses and dropped during a surge.
+- Web trips not appearing in the profile; logout not signing out.
+- Mobile requests not matching the API; the microphone staying on after a quick tap.
+- Figures shown as real that were hardcoded.
+
+### Removed
+
+- Vector memory, `/network/negotiate`, debug endpoints, and `/users/{id}/impact`.
+- The Expo web target.
+- `PROGRESS.md`.
+
+### Security
+
+- Removed the hardcoded signing key and added ownership checks.

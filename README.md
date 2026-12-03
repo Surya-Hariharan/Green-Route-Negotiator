@@ -1,0 +1,72 @@
+# 🌱 GreenRoute Negotiator
+
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+A multi-modal trip planner for Indian cities. It compares car, two-wheeler, cycling, bus and metro on time, cost and
+carbon, lets four specialist agents adjust and argue over those figures, and learns what each user cares about.
+
+**The winner is always computed. A language model may narrate it, never choose it.**
+
+## Features
+
+- Deterministic, explainable scoring with preference learning
+- Agent adjustments for parking, ownership cost, air pollution and rain
+- Simulated traffic surge with a SWITCH / STAY decision
+- Carpool matching, journey history and an impact dashboard
+- Hold-to-talk voice planning on mobile, spoken narration on web
+- Works without third-party keys in a reduced demo mode
+
+## Quick start
+
+Needs Python 3.11–3.13 and Node 22 (or 20.19+).
+
+```bash
+# API on http://localhost:8000 (interactive docs at /docs)
+cd backend
+python -m venv .venv
+.venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
+uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+# Web on http://localhost:5173
+cd frontend
+npm install
+npm run dev
+```
+
+```bash
+# Mobile (needs an Android or iOS toolchain)
+cd mobile
+npm install
+npm run android                        # or: npm run ios
+```
+
+Run every check with `node scripts/check.mjs`.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [`backend/`](backend/) | FastAPI service and its tests |
+| [`frontend/`](frontend/) | React web app |
+| [`mobile/`](mobile/) | Expo / React Native app |
+| [`docs/`](docs/README.md) | All project documentation |
+| [`scripts/`](scripts/) | Repository checks |
+| [`.github/`](.github/) | Continuous integration |
+
+## Documentation
+
+Start at the [documentation index](docs/README.md). Most useful first reads:
+[architecture](docs/architecture.md), [development](docs/development.md), [API](docs/api.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as
+described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Copyright 2026 Surya Hariharan. Licensed under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE).
