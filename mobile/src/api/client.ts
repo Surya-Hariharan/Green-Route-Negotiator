@@ -1,0 +1,104 @@
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import type * as T from './types';
+
+const CONFIGURED_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+const DEFAULT_TIMEOUT_MS = 25_000;
+
+let manualUrl: string | null = null; // development only
+let token: string | null = null;
+let onExpired: () => void = () => undefined;
+
+export function setManualBaseUrl(url: string) {
+  manualUrl = url;
+}
+
+/** EXPO_PUBLIC_API_URL in builds; in development, the machine running Metro. */
+export function getBaseUrl(): string {
+  if (manualUrl) return manualUrl;
+  if (CONFIGURED_URL) return CONFIGURED_URL;
+  const host = Constants.expoConfig?.hostUri?.split(':')[0];
+  if (host && host !== 'localhost' && host !== '127.0.0.1') return `http://${host}:8000`;
+  return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
+}
+
+export function setSession(next: string | null, expired?: () => void) {
+  token = next;
+  if (expired) onExpired = expired;
+}
+
+export class ApiError extends Error {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+
+async function request<R>(path: string, body?: object | FormData, method = body ? 'POST' : 'GET', timeoutMs = DEFAULT_TIMEOUT_MS) {
+  const base = getBaseUrl();
+  const multipart = body instanceof FormData; // the runtime must set the multipart boundary itself
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body && !multipart) headers['Content-Type'] = 'application/json';
+  const sent = token;
+  if (sent) headers.Authorization = `Bearer ${sent}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response: Response;
+  try {
+    response = await fetch(`${base}/api/v1${path}`, {
+      method,
+      headers,
+      signal: controller.signal,
+      body: multipart ? body : body && JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(
+      controller.signal.aborted
+        ? 'The server is taking too long. It may be waking up; please try again.'
+        : `Could not reach the server at ${base}. Check that it is running and reachable from this device.`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && sent) onExpired();
+    const detail = Array.isArray(data?.detail) ? data.detail[0]?.msg : data?.detail;
+    throw new ApiError(data?.message ?? detail ?? `Request failed (HTTP ${response.status}).`, response.status);
+  }
+  return data as R;
+}
+
+const trip = (id: string, action: string) => `/trips/${encodeURIComponent(id)}/${action}`;
+
+export const api = {
+  health: () => request<{ status: string }>('/health'),
+  warmUp: () => void request('/health').catch(() => undefined),
+
+  signup: (body: { identifier: string; password: string; name: string }) => request<T.Token>('/auth/signup', body),
+  login: (body: { identifier: string; password: string }) => request<T.Token>('/auth/login', body),
+  me: () => request<{ user: T.User }>('/users/me'),
+  preference: () => request<T.LearnedPreference>('/users/me/preference'),
+
+  baseline: (body: T.BaselineRequest) => request<T.Baseline>('/trips/baseline', body),
+  select: (id: string, selected_mode: T.TravelMode) => request<T.Selection>(trip(id, 'selection'), { selected_mode }),
+  surge: (id: string) => request<T.Surge>(trip(id, 'condition-change'), undefined, 'POST'),
+  negotiation: (id: string) => request<T.Negotiation>(trip(id, 'negotiation'), undefined, 'POST'),
+  explanation: (id: string, objection_category?: T.Objection) =>
+    request<T.Explanation>(trip(id, 'explanation'), { objection_category }),
+
+  transcribe(uri: string) {
+    const form = new FormData();
+    // React Native streams {uri, name, type} from disk.
+    form.append('file', { uri, name: 'utterance.m4a', type: 'audio/m4a' } as unknown as Blob);
+    return request<{ transcript: string }>('/voice/transcribe', form, 'POST', 45_000);
+  },
+  interpret: (body: { transcript: string; device_lon?: number; device_lat?: number }) =>
+    request<T.Interpretation>('/voice/interpret', body),
+  narrate: (body: { trip_id: string; destination_label?: string; spoken_priority?: T.Priority }) =>
+    request<T.Narration>('/voice/narrate', body),
+};
