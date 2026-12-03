@@ -1,0 +1,92 @@
+import { z, type ZodType } from 'zod';
+import * as T from './types';
+
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+const TOKEN_KEY = 'greenroute_access_token';
+export const AUTH_EXPIRED = 'greenroute:auth-expired';
+
+export const token = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (value: string) => localStorage.setItem(TOKEN_KEY, value),
+  clear: () => localStorage.removeItem(TOKEN_KEY),
+};
+
+export class ApiError extends Error {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Domain errors carry `message`; auth errors carry `detail`; validation errors carry a `detail` list. */
+async function errorFrom(response: Response): Promise<ApiError> {
+  const body = await response.json().catch(() => null);
+  const detail = Array.isArray(body?.detail)
+    ? body.detail.map((d: { loc?: string[]; msg?: string }) => `${d.loc?.at(-1) ?? 'input'}: ${d.msg}`).join('; ')
+    : body?.detail;
+  const fallback = response.status >= 500 ? 'The GreenRoute server is unavailable. Please retry.' : 'Request failed.';
+  return new ApiError(body?.message ?? detail ?? fallback, response.status);
+}
+
+async function send(path: string, method = 'GET', body?: unknown, timeoutMs = 60_000): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const bearer = token.get();
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
+
+  let response: Response;
+  try {
+    response = await fetch(BASE_URL + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+    throw new ApiError(timedOut ? 'The request took too long.' : 'Could not reach the GreenRoute server.');
+  }
+  if (!response.ok) {
+    if (response.status === 401 && bearer) window.dispatchEvent(new Event(AUTH_EXPIRED));
+    throw await errorFrom(response);
+  }
+  return response;
+}
+
+async function request<S extends ZodType>(schema: S, path: string, method = 'GET', body?: unknown): Promise<z.output<S>> {
+  const json = await (await send(path, method, body)).json().catch(() => null);
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) {
+    console.error('API contract mismatch', path, parsed.error.issues);
+    throw new ApiError('The server sent an unexpected response.');
+  }
+  return parsed.data;
+}
+
+const trip = (id: string, action: string) => `/trips/${encodeURIComponent(id)}/${action}`;
+
+export const api = {
+  /** Fire-and-forget: starts waking a sleeping server as soon as the app loads. */
+  warmUp: () => void send('/health').catch(() => undefined),
+  signup: (body: { identifier: string; password: string; name: string }) =>
+    request(T.TokenSchema, '/auth/signup', 'POST', body),
+  login: (body: { identifier: string; password: string }) => request(T.TokenSchema, '/auth/login', 'POST', body),
+  me: () => request(T.ProfileSchema, '/users/me'),
+  updateMe: (body: T.ProfileUpdate) => request(T.ProfileSchema, '/users/me', 'PUT', body),
+  history: () => request(z.array(T.JourneySchema), '/users/me/history'),
+  impact: () => request(T.ImpactSchema, '/users/me/impact'),
+  baseline: (body: T.BaselineRequest) => request(T.BaselineSchema, '/trips/baseline', 'POST', body),
+  surge: (id: string) => request(T.SurgeSchema, trip(id, 'condition-change'), 'POST'),
+  select: (id: string, body: T.SelectionRequest) => request(T.SelectionSchema, trip(id, 'selection'), 'POST', body),
+  negotiation: (id: string) => request(T.NegotiationSchema, trip(id, 'negotiation'), 'POST'),
+  cooperation: (id: string) => request(T.CooperationSchema, trip(id, 'cooperation?departure_hour=8.5'), 'POST'),
+  explanation: (id: string, objection?: T.Objection) =>
+    request(T.ExplanationSchema, trip(id, 'explanation'), 'POST', { objection_category: objection }),
+  speechStatus: () => request(T.SpeechStatusSchema, '/speech/status'),
+  async speech(text: string): Promise<Blob> {
+    const blob = await (await send('/speech/narrate', 'POST', { text }, 25_000)).blob();
+    if (!blob.type.startsWith('audio/')) throw new ApiError('The server did not return audio.');
+    return blob;
+  },
+};
