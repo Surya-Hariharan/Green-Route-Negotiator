@@ -66,8 +66,5 @@ module.exports = {
       // a bearer token is a live credential for the length of its TTL.
       'expo-secure-store',
     ],
-    // Off: nothing here needs TurboModules/Fabric, and enabling it pulls in the Android NDK
-    // (700MB+) purely for C++ codegen on a from-scratch build.
-    newArchEnabled: false,
   },
 };
