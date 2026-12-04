@@ -80,11 +80,12 @@ export function Comparison({ modes, scores, recommended, blocked, selected, onSe
 
 export function Surge({ trip }: { trip: TripState }) {
   const { surge } = trip.results;
-  const find = (modes: ModeMetrics[]) => modes.find((m) => m.mode === trip.selected);
+  // The surge is judged against the mode the traveller is on.
+  const find = (modes: ModeMetrics[]) => modes.find((m) => m.mode === surge?.verdict.current_mode);
   const before = surge && find(surge.before.modes);
   const after = surge && find(surge.after.modes);
   return (
-    <Section title="TRAFFIC SCENARIO" aside={surge ? 'Surge active' : undefined}>
+    <Section title="TRAFFIC SCENARIO" aside={surge ? `Impact on ${MODES[surge.verdict.current_mode].label}` : undefined}>
       {surge ? (
         <>
           <View style={styles.row}>

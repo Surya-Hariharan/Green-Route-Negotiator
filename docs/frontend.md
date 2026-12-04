@@ -21,6 +21,7 @@ All except the home page are lazy loaded. Routes are declared in `src/App.tsx`.
 |---|---|
 | Server data | TanStack Query, keyed by trip id so trips never show each other's results |
 | Current trip (baseline, places) | Router history state, so it survives a refresh |
+| Applied surge | Re-read from `GET /trips/{id}` after a refresh |
 | Session | `AuthProvider`; token and cached profile in `localStorage` |
 | Form and view state | Local component state |
 

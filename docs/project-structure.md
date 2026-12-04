@@ -5,7 +5,7 @@
 ├── .github/workflows/   Continuous integration
 ├── backend/
 │   ├── app/
-│   │   ├── core/        Pure rules: models, scoring, agent adjustments, guardrails
+│   │   ├── core/        Pure rules: models, options, agents/, coordinator, scoring, learning, guardrails
 │   │   ├── services/    Use cases and external providers
 │   │   ├── routers/     HTTP endpoints
 │   │   ├── auth.py      Tokens and ownership checks

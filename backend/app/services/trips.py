@@ -9,7 +9,7 @@ from app import db, schemas
 from app.core import learning, scenarios
 from app.core.adjust import enrich
 from app.core.coordinator import judge_baseline, judge_change
-from app.core.models import PRESETS, TRACKED_MODES, Conditions, Trip, UserPreference
+from app.core.models import PRESETS, TRACKED_MODES, Conditions, Trip, UserPreference, mode_name, sentence
 from app.errors import DecisionFailureError, ValidationError
 from app.services import cooperation, llm, routing
 from app.services.external import current_weather
@@ -151,7 +151,7 @@ def explanation_facts(trip: Trip) -> dict:
         "recommended_mode": verdict.recommended_mode, "score_advantage": None, "time_saved_min": None,
         "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surge is not None,
         "blocked": list(verdict.blocked),
-        "limitations": [f"{llm.label(m)} is ruled out because of {cause}." for m, cause in verdict.blocked.items()],
+        "limitations": [sentence(f"{mode_name(m)} is ruled out because of {c}.") for m, c in verdict.blocked.items()],
     }
     if verdict.gate_check:
         facts.update(score_advantage=verdict.gate_check.advantage, **verdict.deltas.model_dump())

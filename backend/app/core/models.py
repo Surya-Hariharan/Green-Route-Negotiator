@@ -19,6 +19,14 @@ PRESETS: dict[str, tuple[float, float, float]] = {  # (time, cost, carbon)
 Point = tuple[float, float]  # (lon, lat)
 
 
+def mode_name(mode: str | None) -> str:
+    return "two-wheeler" if mode == "two_wheeler" else str(mode).replace("_", " ")
+
+
+def sentence(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 class Leg(BaseModel):
     kind: Literal["walk", "wait", "ride", "park"]
     minutes: float

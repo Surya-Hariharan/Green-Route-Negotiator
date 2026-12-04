@@ -179,7 +179,7 @@ def test_a_ruled_out_mode_is_never_recommended_but_can_still_be_chosen(client):
     assert surge["decision"] == "RECOMMEND" and surge["recommended_mode"] != "cycling"
     talk = client.post(f"{trip}/negotiation").json()
     assert all(a["mode_advocated"] != "cycling" for a in talk["round_1"])
-    assert "cycling is ruled out" in " ".join(client.post(f"{trip}/explanation", json={}).json()["limitations"])
+    assert "Cycling is ruled out" in " ".join(client.post(f"{trip}/explanation", json={}).json()["limitations"])
     script = client.post("/api/v1/voice/narrate", json={"trip_id": data["trip_id"]}).json()["script"]
     assert "ruled out cycling because of severe air pollution" in script
     chosen = client.post(f"{trip}/selection", json={"selected_mode": "cycling"}).json()

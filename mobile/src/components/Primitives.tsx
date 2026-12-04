@@ -114,7 +114,7 @@ export function WeightBars({ preference }: { preference: Preference }) {
   ] as const;
   return (
     <View style={{ gap: 6 }}>
-      <Text style={text.caption}>LEARNED WEIGHTS · TRIP #{preference.trip_count}</Text>
+      <Text style={text.caption}>LEARNED WEIGHTS · FROM {preference.trip_count} {preference.trip_count === 1 ? 'TRIP' : 'TRIPS'}</Text>
       {rows.map(([label, value, color]) => (
         <View key={label} style={styles.row}>
           <Text style={[text.muted, { width: 52 }]}>{label}</Text>

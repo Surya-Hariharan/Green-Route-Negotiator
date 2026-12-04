@@ -19,7 +19,8 @@ function Tabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { backgroundColor: '#122018', borderTopColor: colors.border, height: 58, paddingBottom: 8, paddingTop: 6 },
+        // No fixed height: the tab bar must grow to clear the system gesture area.
+        tabBarStyle: { backgroundColor: '#122018', borderTopColor: colors.border, paddingTop: 6 },
         tabBarActiveTintColor: colors.green,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },

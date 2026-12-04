@@ -2,7 +2,17 @@
 
 from app.core import agents
 from app.core.agents.conditions import exposure_units
-from app.core.models import Conditions, DecisionDelta, Evaluation, GateCheck, ModeMetrics, Score, Verdict
+from app.core.models import (
+    Conditions,
+    DecisionDelta,
+    Evaluation,
+    GateCheck,
+    ModeMetrics,
+    Score,
+    Verdict,
+    mode_name,
+    sentence,
+)
 from app.core.scoring import best_of, score_modes
 from app.errors import DecisionFailureError
 
@@ -36,7 +46,8 @@ def judge_baseline(
     """A first look at a trip recommends the lowest penalty among the allowed modes."""
     scores, excluded, blocked, assessments = _assess(metrics, weights, context or Conditions())
     top = best_of({k: s for k, s in scores.items() if k not in blocked})
-    verdict = _recommend("baseline", current_mode or top, top, f"{top} has the best score for your weights", blocked)
+    reason = sentence(f"{mode_name(top)} has the best score for your weights")
+    verdict = _recommend("baseline", current_mode or top, top, reason, blocked)
     return Evaluation(verdict=verdict, metrics=metrics, scores=scores, assessments=assessments, excluded=excluded)
 
 
@@ -60,9 +71,9 @@ def switch_verdict(
     top = best_of(allowed)
     if current_mode not in allowed:
         why = f"ruled out by {blocked[current_mode]}" if current_mode in blocked else "not usable on this trip"
-        return _recommend("surge", current_mode, top,
-                          f"{current_mode} is {why}, so there is nothing to stay with; {top} has the best score",
-                          blocked)
+        reason = f"{mode_name(current_mode)} is {why}, so there is nothing to stay with; "
+        reason += f"{mode_name(top)} has the best score"
+        return _recommend("surge", current_mode, top, sentence(reason), blocked)
     current = metrics[current_mode]
     current_penalty = scores[current_mode].penalty
     passing: dict[str, GateCheck] = {}
@@ -85,9 +96,9 @@ def switch_verdict(
 
     if not passing:
         reason = (
-            "no alternative meets the switch threshold; conditions have worsened overall"
+            "No alternative meets the switch threshold; conditions have worsened overall"
             if top == current_mode and len(allowed) > 1
-            else "no alternative cleared both the score-advantage and absolute-savings gates"
+            else "No alternative cleared both the score-advantage and absolute-savings gates"
         )
         return Verdict(scenario="surge", decision="STAY", current_mode=current_mode, recommended_mode=current_mode,
                        top_mode=top, reason=reason, blocked=blocked)
@@ -101,5 +112,6 @@ def switch_verdict(
         scenario="surge", decision="SWITCH", current_mode=current_mode, recommended_mode=winner, top_mode=top,
         deltas=DecisionDelta(**gate.model_dump(exclude={"advantage", "absolute_gate_passed"})),
         gate_check=gate, blocked=blocked,
-        reason=f"{winner} clears both gates (score better by {gate.advantage}) over {current_mode}",
+        reason=sentence(f"{mode_name(winner)} clears both gates: its score is {gate.advantage:.2f} better than "
+                        f"staying with {mode_name(current_mode)}"),
     )

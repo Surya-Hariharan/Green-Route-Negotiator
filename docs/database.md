@@ -13,8 +13,8 @@ erDiagram
     trips ||--o| trip_history : "trip_id"
 ```
 
-These are logical only; no foreign keys are declared. `user_id` is either an account id (`usr_…`) or an anonymous
-device id, so preferences and history can exist without a user row.
+These are logical only; no foreign keys are declared. `user_id` is either an account id (`usr_…`) or the subject of an
+anonymous token (`anon_…`), so preferences and history can exist without a user row.
 
 ## Tables
 

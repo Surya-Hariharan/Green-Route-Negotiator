@@ -141,7 +141,7 @@ function Weights({ preference }: { preference: Preference }) {
   const rows = [['Speed', preference.w_time, 'bg-sky-400'], ['Cost', preference.w_cost, 'bg-amber-400'], ['Carbon', preference.w_carbon, 'bg-[#8EE074]']] as const;
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[9px] uppercase tracking-wider text-white/40">Your learned weights · trip #{preference.trip_count}</span>
+      <span className="text-[9px] uppercase tracking-wider text-white/40">Your learned weights · from {preference.trip_count} {preference.trip_count === 1 ? 'trip' : 'trips'}</span>
       {rows.map(([label, value, color]) => (
         <div key={label} className="flex items-center gap-2 text-[10px] text-white/60">
           <span className="w-10">{label}</span>

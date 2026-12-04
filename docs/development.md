@@ -48,7 +48,7 @@ Backend tests fake every external provider and use a temporary database.
 | Tests | `x.test.ts`, `test_x.py` | `types.test.ts` |
 | Components, types, classes | PascalCase | `RouteMap`, `ModeMetrics` |
 | Functions and variables | camelCase (TS), snake_case (Python) | `useTrip`, `route_all_modes` |
-| Constants | UPPER_SNAKE_CASE | `SURGE_MULTIPLIER` |
+| Constants | UPPER_SNAKE_CASE | `SURGE_FACTORS` |
 | Python exceptions | suffix `Error` | `GuardrailError` |
 | URL paths | kebab-case, under `/api/v1` | `/trips/{id}/condition-change` |
 | JSON fields and database columns | snake_case | `duration_min` |

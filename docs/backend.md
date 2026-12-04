@@ -14,6 +14,7 @@ FastAPI on Python, SQLAlchemy over SQLite.
 |---|---|
 | `trips.py` | Baseline, condition change, selection, explanation facts, negotiation |
 | `routing.py` | Google Routes, cached demo fallback, simulated bus and metro |
+| `limits.py` | Per-address rate limits |
 | `llm.py` | Groq calls, prompts and deterministic fallbacks |
 | `cooperation.py` | Carpool and relay matching |
 | `voice.py` | Intent, geocoding, narration script, audio clips |
@@ -116,7 +117,7 @@ server. The checks cannot judge meaning: a sentence with no figure and only perm
 |---|---|
 | Google routing | Cached route for the demo trip; otherwise that mode is unavailable |
 | All modes unavailable | `502 RoutingUnavailableError` |
-| Weather | Ignored |
+| Weather | Ignored; the Conditions agent then applies no rain rules |
 | Language model (8 s per call, 15 s per negotiation, no retries) | Template |
 | Speech synthesis | `503`/`502` on web; the mobile flow returns a script for the device voice |
 | Transcription | `502` |

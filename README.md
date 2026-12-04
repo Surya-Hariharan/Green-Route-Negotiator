@@ -2,17 +2,19 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-A multi-modal trip planner for Indian cities. It compares car, two-wheeler, cycling, bus and metro on time, cost and
-carbon, lets four specialist agents adjust and argue over those figures, and learns what each user cares about.
+A multi-modal trip planner for Indian cities. It compares car, two-wheeler, cycling, bus, metro and a shared car on
+door-to-door time, cost and carbon. Four rule-based specialist agents assess the options, a coordinator decides, and the
+planner learns what each user cares about.
 
 **The winner is always computed. A language model may narrate it, never choose it.**
 
 ## Features
 
-- Deterministic, explainable scoring with preference learning
-- Agent adjustments for parking, ownership cost, air pollution and rain
+- Deterministic, explainable scoring on fixed scales, with preference learning
+- A conditions agent that weighs rain and air quality and rules unsafe options out
+- One stored verdict per scenario, followed by the debate, explanation and voice narration
 - Simulated traffic surge with a SWITCH / STAY decision
-- Carpool matching, journey history and an impact dashboard
+- Shared-car matching with simulated commuters, journey history and an impact dashboard
 - Hold-to-talk voice planning on mobile, spoken narration on web
 - Works without third-party keys in a reduced demo mode
 

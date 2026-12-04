@@ -5,12 +5,13 @@ Expo SDK 58 / React Native 0.88 (New Architecture), React Navigation, `react-nat
 ## Screens
 
 Tabs: Home, Trip Workspace, How It Works, Profile. Log in and sign up open as modals. Screens other than Home are loaded
-on first use. Planning works without an account, under a random device id.
+on first use. Planning works without an account, under an anonymous token the server issues to the device.
 
 ## State
 
-- `providers/SessionProvider.tsx`: session, planning id and the spoken-recommendation setting. The token is in the OS
-  keystore; it is discarded only when the server rejects it.
+- `providers/SessionProvider.tsx`: sign-in and the spoken-recommendation setting. Tokens are in the OS keystore and are
+  discarded only when the server rejects them.
+- `api/client.ts` obtains and keeps the anonymous token used while signed out.
 - `screens/useTrip.ts`: everything about the trip on screen. Responses for an earlier trip are ignored.
 
 ## Voice flow

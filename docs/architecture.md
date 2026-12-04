@@ -22,18 +22,32 @@ flowchart LR
 
 ## Trip lifecycle
 
-1. **Baseline** – route all modes, convert to cost and carbon, apply agent adjustments and any carpool discount, score.
-2. **Narration** – agent negotiation, explanation and carpool mediation describe the computed result.
-3. **Selection** – the confirmed mode is recorded; overriding the recommendation shifts the user's weights.
-4. **Condition change** – a simulated traffic surge re-scores the trip and decides SWITCH or STAY.
+1. **Baseline** – build door-to-door options, apply the agents' adjustments, add a shared car if a commuter matches,
+   and have the Coordinator store a verdict.
+2. **Narration** – negotiation, explanation, voice and carpool mediation describe that verdict.
+3. **Selection** – the choice is recorded; overriding the recommendation teaches the weights, at most once per trip.
+4. **Condition change** – a simulated traffic surge slows the road modes and produces a SWITCH or STAY verdict.
+
+## The five agents
+
+```mermaid
+flowchart LR
+    Options["Door-to-door options"] --> Speed & Cost & Carbon & Conditions
+    Speed & Cost & Carbon & Conditions --> Coordinator
+    Coordinator --> Verdict["Stored verdict"]
+    Verdict --> Narration["Negotiation, explanation, voice"]
+    Verdict --> Selection["Selection, history, learning"]
+```
+
+All five are fixed rules; see [backend.md](backend.md#agents).
 
 ## Design decisions
 
 | Decision | Reason | Trade-off |
 |---|---|---|
-| Math decides, the model narrates | Recommendations must be reproducible and checkable | Narration is rejected, and templated, whenever it strays |
+| Rules decide, the model narrates | Recommendations must be reproducible and checkable | Narration is rejected, and templated, whenever it strays |
 | Every external provider is optional | The demo and tests run offline | Several degraded paths to keep working |
-| Three layers: routers, services, core | `core` is pure and easy to test | `core` guardrails read response models by attribute |
+| Three layers: routers, services, core | `core` is pure and easy to test | Its types double as response models |
 | One implementation per concern, no interface layer | Less indirection to follow | Swapping a provider means editing its module |
 | SQLite | No infrastructure to run | One server instance |
 | Trips stored as one JSON document | A trip is always read and written whole | Not queryable by field |
