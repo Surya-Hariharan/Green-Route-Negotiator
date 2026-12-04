@@ -27,7 +27,7 @@ export const ModeMetricsSchema = z.object({
 });
 export type ModeMetrics = z.infer<typeof ModeMetricsSchema>;
 
-const UtilitySchema = z.object({ mode: str, norm_time: num, norm_cost: num, norm_carbon: num, utility: num });
+const ScoreSchema = z.object({ mode: str, time_units: num, cost_units: num, carbon_units: num, penalty: num });
 const PreferenceSchema = z.object({ user_id: str, w_time: num, w_cost: num, w_carbon: num, trip_count: num });
 export type Preference = z.infer<typeof PreferenceSchema>;
 
@@ -56,7 +56,7 @@ export const BaselineSchema = z.object({
   adjustments: AdjustmentsSchema.nullish(),
   weather: z.object({ temp_c: num, description: str, precip_mm: num, is_raining: bool }).nullish(),
   aqi: num.nullish(),
-  utilities: z.record(str, UtilitySchema),
+  scores: z.record(str, ScoreSchema),
   excluded: z.record(str, str),
   verdict: VerdictSchema,
   preference: PreferenceSchema,
@@ -71,7 +71,7 @@ export type SelectionResult = z.infer<typeof SelectionSchema>;
 
 export const SurgeSchema = z.object({
   trip_id: str,
-  after: z.object({ modes: z.array(ModeMetricsSchema), utilities: z.record(str, UtilitySchema) }),
+  after: z.object({ modes: z.array(ModeMetricsSchema), scores: z.record(str, ScoreSchema) }),
   verdict: VerdictSchema,
   traffic_disclosure: str,
 });

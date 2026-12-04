@@ -61,7 +61,7 @@ export interface Baseline {
   trip_id: string;
   current_mode: TravelMode;
   modes: ModeMetrics[];
-  utilities: Partial<Record<TravelMode, { utility: number }>>;
+  scores: Partial<Record<TravelMode, { penalty: number }>>;
   verdict: Verdict;
 }
 
@@ -72,7 +72,7 @@ export interface Selection {
 
 export interface Surge {
   before: { modes: ModeMetrics[] };
-  after: { modes: ModeMetrics[]; utilities: Baseline['utilities'] };
+  after: { modes: ModeMetrics[]; scores: Baseline['scores'] };
   verdict: Verdict;
   traffic_disclosure: string;
 }

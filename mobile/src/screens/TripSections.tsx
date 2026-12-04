@@ -33,19 +33,19 @@ export function Spoken({ narration }: { narration: NonNullable<VoiceTrip['narrat
 
 interface ComparisonProps {
   modes: ModeMetrics[];
-  utilities: Baseline['utilities'];
+  scores: Baseline['scores'];
   recommended: TravelMode;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
 }
 
-export function Comparison({ modes, utilities, recommended, selected, onSelect }: ComparisonProps) {
+export function Comparison({ modes, scores, recommended, selected, onSelect }: ComparisonProps) {
   return (
     <Section title="ROUTE COMPARISON" aside={fmt.km(modes.find((m) => m.mode === selected)?.distance_km)}>
       {MODE_IDS.map((id) => {
         const { label, Icon } = MODES[id];
         const metrics = modes.find((m) => m.mode === id);
-        const utility = utilities[id]?.utility;
+        const penalty = scores[id]?.penalty;
         return (
           <TouchableOpacity
             key={id}
@@ -63,10 +63,10 @@ export function Comparison({ modes, utilities, recommended, selected, onSelect }
                 {metrics?.available ? METRICS.map((m) => m.format(metrics[m.key])).join(' • ') : 'Unavailable for this trip'}
               </Text>
             </View>
-            {utility !== undefined && (
+            {penalty !== undefined && (
               <View style={{ alignItems: 'flex-end' }}>
-                <Text style={text.caption}>UTILITY</Text>
-                <Text style={text.accent}>{utility.toFixed(2)}</Text>
+                <Text style={text.caption}>SCORE ↓</Text>
+                <Text style={text.accent}>{penalty.toFixed(2)}</Text>
               </View>
             )}
           </TouchableOpacity>

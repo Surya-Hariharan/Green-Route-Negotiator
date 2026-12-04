@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - **Breaking API:** each scenario now has a single `verdict`. It replaces `best_mode` (baseline), `switch_decision`
   (condition change) and `computed_winner` (negotiation). Previously stored trips cannot be read.
 - Negotiation, explanation, spoken narration and selection follow that verdict, so they can no longer disagree.
+- **Breaking API:** `scores` replaces `utilities`. Scoring uses fixed reference scales (lower is better) instead of
+  min-max across the available options.
+- Durations are door to door: transit now includes walking and waiting.
 - Dependencies updated to current stable releases, including Expo SDK 58, React Native 0.88, React Router 8,
   TypeScript 7 (web), Vite 8.4 and Vitest 5. Node 22.22+ and Python up to 3.15 are supported.
 - **License changed from MIT to Apache 2.0.**

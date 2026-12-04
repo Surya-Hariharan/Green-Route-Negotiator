@@ -8,6 +8,7 @@ import httpx
 
 from app.config import get_settings
 from app.core.models import Point, RouteMetrics
+from app.core.options import UNKNOWN_STOP_WALK_KM, WALK_DETOUR, transit_legs, walk
 from app.errors import RoutingUnavailableError
 from app.services.external import http
 
@@ -120,25 +121,30 @@ def _nearby_station(mode: str, point) -> Point | None:
 
 def _transit_route(mode: str, car: RouteMetrics, slowdown: float, stop_count: int) -> RouteMetrics:
     points = (car.geometry or {}).get("coordinates")
-    if car.distance_km is None or not points:
+    if not car.distance_km or car.duration_min is None or not points:
         return RouteMetrics(mode=mode)
     start, end = _nearby_station(mode, points[0]), _nearby_station(mode, points[-1])
-    duration = round(car.duration_min * slowdown, 1)
     if start and end and start != end:
         step = max(1, len(points) // (stop_count - 1))
         middle = [tuple(points[min(i * step, len(points) - 1)]) for i in range(1, stop_count - 1)]
         stops = [start, *middle, end]
-        distance = sum(math.dist(a, b) * 111 for a, b in zip(stops, stops[1:], strict=False))
+        distance = round(sum(km_between(a, b) for a, b in zip(stops, stops[1:], strict=False)), 2)
+        minutes = car.duration_min * slowdown * distance / car.distance_km  # the road's pace over the transit path
+        walks = walk(km_between(points[0], start)), walk(km_between(end, points[-1]))
         pattern = ("clear",) if mode == "metro" else ("mild", "heavy")
-        return RouteMetrics(
-            mode=mode, distance_km=round(distance, 2) or car.distance_km, duration_min=duration, stops=stops,
-            geometry={"type": "LineString", "coordinates": [list(s) for s in stops]},
-            traffic_segments=segments(stops, pattern), source="simulated-transit",
-        )
-    if mode == "metro":  # never invent a metro where no station is known
+        geometry = {"type": "LineString", "coordinates": [list(s) for s in stops]}
+        traffic = segments(stops, pattern)
+    elif mode == "metro":  # never invent a metro where no station is known
         return RouteMetrics(mode=mode)
-    return RouteMetrics(mode=mode, distance_km=car.distance_km, duration_min=duration, geometry=car.geometry,
-                        traffic_segments=car.traffic_segments, source="simulated-transit")
+    else:
+        stops, distance, minutes = None, car.distance_km, car.duration_min * slowdown
+        walks = (walk(UNKNOWN_STOP_WALK_KM / WALK_DETOUR),) * 2
+        geometry, traffic = car.geometry, car.traffic_segments
+    return RouteMetrics(
+        mode=mode, distance_km=distance, duration_min=round(minutes, 3),
+        legs=transit_legs(mode, walks[0], minutes, distance, walks[1]), stops=stops, geometry=geometry,
+        traffic_segments=traffic, source="simulated-transit",
+    )
 
 
 async def route_all_modes(origin: Point, destination: Point) -> dict[str, RouteMetrics]:

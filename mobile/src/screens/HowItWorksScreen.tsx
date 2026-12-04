@@ -54,8 +54,8 @@ export function HowItWorksScreen() {
       <Section title="DETERMINISTIC ENGINE" aside="Code / Math">
         <Text style={text.body}>Whether to switch modes is calculated by a dual-gate policy before any AI prompt is built.</Text>
         <View style={styles.box}>
-          <Text style={text.accent}>utility = 0.45(time) + 0.30(cost) + 0.25(co2)</Text>
-          <Text style={text.muted}>gate = utility gain ≥ 0.15</Text>
+          <Text style={text.accent}>score = 0.45(min/10) + 0.30(₹/20) + 0.25(g/200)</Text>
+          <Text style={text.muted}>lower is better • gate = 0.15 better</Text>
           <Text style={text.muted}>AND (time ≥ 5 min OR cost ≥ ₹15 OR co2 ≥ 100 g)</Text>
         </View>
         {STEPS.map(({ Icon, label }) => (

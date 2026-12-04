@@ -5,7 +5,7 @@ import { AGENTS } from '@/lib/modes';
 
 const ROLES = [
   ...[
-    [AGENTS.speed, 'Adds parking and walking time'],
+    [AGENTS.speed, 'Argues for the shortest door-to-door time'],
     [AGENTS.cost, 'Adds parking, toll and upkeep share'],
     [AGENTS.carbon, 'Adds air-pollution exposure when AQI is known'],
     [AGENTS.weather, 'Adds rain delay to open modes'],
@@ -59,8 +59,8 @@ export function HowItWorksPage() {
         <Card title="Math Before AI" Icon={ShieldCheck} wide delay={0.15}>
           <p className={text}>The winner is computed, never chosen by a language model. Narration that names another winner or an unsupported number is discarded for a template.</p>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4 font-mono text-sm">
-            <p className="overflow-x-auto whitespace-nowrap font-bold text-emerald-400">U = w_time·T + w_cost·C + w_carbon·E, where each of T, C, E = (max − x) / (max − min)</p>
-            <p className="mt-3 border-t border-white/10 pt-3 text-xs text-white/60">Switching needs a utility gain of at least 0.15 and 5 min, ₹15 or 100 g CO₂ saved.</p>
+            <p className="overflow-x-auto whitespace-nowrap font-bold text-emerald-400">score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200), lower is better</p>
+            <p className="mt-3 border-t border-white/10 pt-3 text-xs text-white/60">Times are door to door. Switching needs a score at least 0.15 better and 5 min, ₹15 or 100 g CO₂ saved.</p>
           </div>
         </Card>
         <Card title="Core Stack" Icon={Cpu} delay={0.2}>

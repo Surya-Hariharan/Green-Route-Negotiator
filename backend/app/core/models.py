@@ -19,10 +19,17 @@ PRESETS: dict[str, tuple[float, float, float]] = {  # (time, cost, carbon)
 Point = tuple[float, float]  # (lon, lat)
 
 
+class Leg(BaseModel):
+    kind: Literal["walk", "wait", "ride", "park"]
+    minutes: float
+    distance_km: float | None = None
+
+
 class RouteMetrics(BaseModel):
     mode: str
     distance_km: float | None = None
-    duration_min: float | None = None
+    duration_min: float | None = None  # in the vehicle only
+    legs: list[Leg] | None = None
     geometry: dict | None = None
     source: str = "unavailable"
     stops: list[Point] | None = None
@@ -32,7 +39,7 @@ class RouteMetrics(BaseModel):
 class ModeMetrics(BaseModel):
     mode: str
     distance_km: float | None
-    duration_min: float | None
+    duration_min: float | None  # door to door
     estimated_cost_inr: float | None
     estimated_carbon_g: float | None
     available: bool
@@ -41,18 +48,21 @@ class ModeMetrics(BaseModel):
     route_geometry: dict | None = None
     stops: list[Point] | None = None
     traffic_segments: list[dict] | None = None
+    legs: list[Leg] | None = None
 
     @property
     def usable(self) -> bool:
         return self.available and None not in (self.duration_min, self.estimated_cost_inr, self.estimated_carbon_g)
 
 
-class UtilityScore(BaseModel):
+class Score(BaseModel):
+    """Each figure in reference units, and their weighted sum. Lower is better."""
+
     mode: str
-    norm_time: float
-    norm_cost: float
-    norm_carbon: float
-    utility: float
+    time_units: float
+    cost_units: float
+    carbon_units: float
+    penalty: float
 
 
 class DecisionDelta(BaseModel):
@@ -62,7 +72,7 @@ class DecisionDelta(BaseModel):
 
 
 class GateCheck(DecisionDelta):
-    utility_gap: float
+    advantage: float  # how much lower the winner's penalty is than the current mode's
     absolute_gate_passed: bool
 
 
@@ -73,7 +83,7 @@ class Verdict(BaseModel):
     decision: Literal["RECOMMEND", "SWITCH", "STAY"]
     current_mode: str
     recommended_mode: str  # always a scored mode; on STAY it is the current one
-    top_mode: str  # highest utility, which the switch gates may overrule
+    top_mode: str  # lowest penalty, which the switch gates may overrule
     reason: str
     deltas: DecisionDelta | None = None
     gate_check: GateCheck | None = None
@@ -84,7 +94,7 @@ class Evaluation(BaseModel):
 
     verdict: Verdict
     metrics: dict[str, ModeMetrics]
-    utilities: dict[str, UtilityScore]
+    scores: dict[str, Score]
     excluded: dict[str, str] = Field(default_factory=dict)
 
 

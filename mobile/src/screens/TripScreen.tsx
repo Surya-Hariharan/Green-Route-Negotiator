@@ -68,7 +68,7 @@ export function TripScreen() {
       {narration && !surge && <Spoken narration={narration} />}
       <Comparison
         modes={modes}
-        utilities={surge?.after.utilities ?? baseline.utilities}
+        scores={surge?.after.scores ?? baseline.scores}
         recommended={verdict.recommended_mode}
         selected={trip.selected}
         onSelect={trip.select}

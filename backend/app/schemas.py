@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.models import OBJECTION_CATEGORIES, ModeMetrics, UserPreference, UtilityScore, Verdict
+from app.core.models import OBJECTION_CATEGORIES, ModeMetrics, Score, UserPreference, Verdict
 
 
 class BaselineRequest(BaseModel):
@@ -28,7 +28,7 @@ class BaselineResponse(BaseModel):
     adjustments: dict
     weather: dict | None
     aqi: float | None
-    utilities: dict[str, UtilityScore]
+    scores: dict[str, Score]
     excluded: dict[str, str]
     verdict: Verdict
     preference: UserPreference
@@ -53,7 +53,7 @@ class SelectionResponse(BaseModel):
 
 class StateSnapshot(BaseModel):
     modes: list[ModeMetrics]
-    utilities: dict[str, UtilityScore]
+    scores: dict[str, Score]
     excluded: dict[str, str] = Field(default_factory=dict)
 
 

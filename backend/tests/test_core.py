@@ -4,9 +4,9 @@ import pytest
 
 from app.core import guardrails
 from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, apply_carpool_discount, aqi_factor, enrich
-from app.core.coordinator import switch_verdict
-from app.core.models import ModeMetrics, RouteMetrics, UtilityScore, Verdict
-from app.core.utility import compute_utility_scores
+from app.core.coordinator import judge_baseline, judge_change, switch_verdict
+from app.core.models import ModeMetrics, RouteMetrics, Score, Verdict
+from app.core.scoring import DEFAULT_WEIGHTS, score_modes
 from app.schemas import AgentArgument, CoordinatorNarration, Transcript
 from app.services.llm import _fallback_negotiation
 from app.services.voice import parse_heuristic
@@ -17,25 +17,38 @@ def mode(name, minutes, rupees, grams, **extra):
                        estimated_carbon_g=grams, available=True, routing_source="test", **extra)
 
 
-def test_utility_is_weighted_min_max():
-    scores, excluded = compute_utility_scores(
-        [mode("car", 10, 50, 800), mode("cycling", 30, 0, 0), mode("bus", -1, 1, 1)])
-    assert scores["car"].utility == pytest.approx(0.45)
-    assert scores["cycling"].utility == pytest.approx(0.55)
+def test_score_is_weighted_reference_units():
+    scores, excluded = score_modes([mode("car", 10, 20, 200), mode("cycling", 30, 0, 0), mode("bus", -1, 1, 1)])
+    assert scores["car"].penalty == pytest.approx(1.0)  # one unit of each, weights summing to one
+    assert scores["cycling"].penalty == pytest.approx(1.35)
     assert "bus" in excluded
 
 
-def test_ties_score_one():
-    scores, _ = compute_utility_scores([mode("car", 10, 5, 5), mode("bus", 10, 5, 5)])
-    assert scores["car"].utility == 1.0
+def test_small_differences_stay_small():
+    scores, _ = score_modes([mode("car", 20, 5, 5), mode("bus", 21, 5, 5)])
+    assert scores["bus"].penalty - scores["car"].penalty == pytest.approx(0.045)
 
 
-@pytest.mark.parametrize(("alt_utility", "alt_minutes", "expected"),
-                         [(0.7, 20, "SWITCH"), (0.64, 20, "STAY"), (0.9, 28, "STAY")])
-def test_switch_needs_both_gates(alt_utility, alt_minutes, expected):
+@pytest.mark.parametrize("extra", [
+    mode("metro", 500, 900, 9000), mode("metro", 25, 40, 400), mode("metro", 20, 30, 300),
+    mode("metro", 20.1, 30, 300),
+])
+@pytest.mark.parametrize("current", ["car", "bus"])
+def test_a_worse_extra_option_never_changes_the_winner(extra, current):
+    metrics = {"car": mode("car", 40, 80, 900), "bus": mode("bus", 20, 30, 300), "cycling": mode("cycling", 45, 1, 0)}
+    with_extra = {**metrics, "metro": extra}
+    for judge in (judge_baseline, judge_change):
+        alone, crowded = judge(metrics, DEFAULT_WEIGHTS, current), judge(with_extra, DEFAULT_WEIGHTS, current)
+        assert crowded.verdict.recommended_mode == alone.verdict.recommended_mode
+        assert {k: crowded.scores[k] for k in metrics} == alone.scores
+
+
+@pytest.mark.parametrize(("alt_penalty", "alt_minutes", "expected"),
+                         [(0.8, 20, "SWITCH"), (0.86, 20, "STAY"), (0.5, 28, "STAY")])
+def test_switch_needs_both_gates(alt_penalty, alt_minutes, expected):
     metrics = {"car": mode("car", 30, 20, 100), "bus": mode("bus", alt_minutes, 19, 99)}
-    scores = {k: UtilityScore(mode=k, norm_time=0, norm_cost=0, norm_carbon=0, utility=u)
-              for k, u in (("car", 0.5), ("bus", alt_utility))}
+    scores = {k: Score(mode=k, time_units=0, cost_units=0, carbon_units=0, penalty=p)
+              for k, p in (("car", 1.0), ("bus", alt_penalty))}
     verdict = switch_verdict("car", metrics, scores)
     assert verdict.decision == expected
     assert verdict.recommended_mode == ("bus" if expected == "SWITCH" else "car")
@@ -46,17 +59,18 @@ def test_factors():
     assert COST_INR_PER_KM["two_wheeler"] == 2.025
     m = enrich(RouteMetrics(mode="car", distance_km=10, duration_min=20, source="google-live"))
     assert (m.estimated_cost_inr, m.estimated_carbon_g, m.routing_source) == (69.94, 1582.0, "google-maps")
+    assert m.duration_min == 24  # 20 min riding plus parking
 
 
 def test_agent_adjustments_and_clamp():
     metrics = {"car": mode("car", 20, 100, 1000), "cycling": mode("cycling", 10, 0, 0),
                "two_wheeler": mode("two_wheeler", 6, 10, 100)}
     adjusted, audit = apply_agent_adjustments(metrics, aqi=150, weather={"is_raining": True})
-    assert adjusted["car"].duration_min == 24
+    assert adjusted["car"].duration_min == 20  # parking is part of the option, not an adjustment
     assert adjusted["car"].estimated_cost_inr == 160
     assert adjusted["car"].estimated_carbon_g == 1075  # +15% * aqi factor 0.5
     assert adjusted["cycling"].estimated_cost_inr == 1
-    assert adjusted["two_wheeler"].duration_min == 11  # 1.5 + 15 rain, clamped to max(0.6 * 6, 5)
+    assert adjusted["two_wheeler"].duration_min == 11  # 15 rain, clamped to max(0.6 * 6, 5)
     assert any(r["was_clamped"] for r in audit["resolved"])
     assert aqi_factor(50) == 0 and aqi_factor(250) == 1 and aqi_factor(999) == 1.5
 

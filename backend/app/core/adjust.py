@@ -1,6 +1,7 @@
 """Cost/carbon factors and the four specialist agents' bounded adjustments."""
 
 from app.core.models import AGENT_ROLES, ModeMetrics, RouteMetrics
+from app.core.options import door_to_door, total_minutes
 
 # gCO2/km. car: CAFE-II ~113 x 1.4 real-world gap (ICCT). two_wheeler: ICCT FY20-21 38.2 x 1.2.
 # bus: ICCT 2024 HDV well-to-wheel ~1000 / 40 passengers. metro: electrified rail proxy.
@@ -15,7 +16,7 @@ COST_INR_PER_KM = {
 
 TWO_WHEELER_DISCLOSURE = "Two-wheeler figures are estimates from Google's two-wheeler routing and fleet averages."
 CACHE_DISCLOSURE = "Live Google Maps was unreachable -- serving a pre-recorded route for this exact trip."
-TRANSIT_DISCLOSURE = "Simulated: transit time, path and fare are estimated from the road route, not a timetable."
+TRANSIT_DISCLOSURE = "Simulated: transit path, walking, waiting, ride time and fare are estimates, not a timetable."
 CARPOOL_SUFFIX = " (Includes Co-op Savings)"
 CARPOOL_INR_PER_KM = 3.0
 CARPOOL_G_PER_KM = 113.0
@@ -36,10 +37,12 @@ def enrich(route: RouteMetrics) -> ModeMetrics:
             (route.source == "simulated-transit", TRANSIT_DISCLOSURE),
         ) if applies
     ]
+    legs = door_to_door(route) if ok else None
     return ModeMetrics(
         mode=route.mode,
         distance_km=route.distance_km,
-        duration_min=route.duration_min,
+        duration_min=total_minutes(legs) if legs else None,
+        legs=legs,
         estimated_cost_inr=round(route.distance_km * COST_INR_PER_KM[route.mode], 2) if ok else None,
         estimated_carbon_g=round(route.distance_km * CARBON_G_PER_KM[route.mode], 2) if ok else None,
         available=ok,
@@ -51,7 +54,6 @@ def enrich(route: RouteMetrics) -> ModeMetrics:
     )
 
 
-ACCESS_EGRESS_MIN = {"car": 4.0, "two_wheeler": 1.5, "cycling": 0.5}
 OWNERSHIP_UPLIFT = {"car": 0.6, "two_wheeler": 0.35}
 CYCLING_WEAR_INR = 1.0
 AQI_EXPOSURE_COEFF = {"car": 0.15, "two_wheeler": 0.8, "cycling": 1.3}
@@ -75,10 +77,6 @@ def _propose(metrics: dict[str, ModeMetrics], aqi: float | None, weather: dict |
         out.append({"agent": agent, "mode": mode, "channel": channel, "delta": delta, "reason": reason})
 
     usable = {k: m for k, m in metrics.items() if m.usable}
-    for mode in usable:
-        if minutes := ACCESS_EGRESS_MIN.get(mode):
-            add("speed", mode, "duration_min", minutes,
-                f"Routing gives in-vehicle time only; {mode} needs ~{minutes:g} min more for parking and walking.")
     for mode, m in usable.items():
         if mode == "cycling":
             add("cost", mode, "estimated_cost_inr", CYCLING_WEAR_INR,

@@ -35,29 +35,43 @@ FastAPI on Python, SQLAlchemy over SQLite.
 
 | Agent | Adjustment |
 |---|---|
-| Speed | Access time: car +4 min, two-wheeler +1.5, cycling +0.5 |
+| Speed | None: times are already door to door |
 | Cost | Ownership share: car +60%, two-wheeler +35%, cycling +₹1 |
 | Carbon | When AQI > 50: `carbon × factor × coefficient` (car 0.15, two-wheeler 0.8, cycling 1.3); factor `(AQI−50)/200`, max 1.5 |
 | Weather | In rain: two-wheeler +15 min, cycling +10 |
 
 Proposals are summed per mode and channel, then capped at the larger of 60% of the base value or 5 min / ₹3 / 50 g.
 
+### Door-to-door options
+
+Every mode is a list of legs, and its duration is their sum (`core/options.py`).
+
+| Mode | Legs | Assumed values |
+|---|---|---|
+| Car, two-wheeler, cycling | ride, park | Parking 4, 1.5 and 0.5 min |
+| Bus, metro | walk, wait, ride, walk | Walking 4.8 km/h over 1.3 × the straight line; wait 7 and 5 min |
+
+Where no station list covers the area, bus assumes a 0.4 km walk at each end. The ride covers the transit path at the
+road route's pace (bus × 1.5, metro × 0.8).
+
 ### Scoring and learning
 
-- Each metric is normalized `(max − x) / (max − min)`; all equal scores 1.0.
-- `utility = w_time·T + w_cost·C + w_carbon·E`. Default weights 0.45 / 0.30 / 0.25.
+- `score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200)`. **Lower is better.** Default weights
+  0.45 / 0.30 / 0.25. The reference values are uncalibrated starting points.
+- The scales are fixed, so an option's score does not depend on which other options exist.
 - Presets: speed .70/.20/.10, cost .20/.70/.10, carbon .10/.20/.70.
-- Learning: `w = max(0.01, w + 0.05 × (chosen − recommended))`, renormalized. Re-confirming the same mode does nothing.
+- Learning: `w = max(0.01, w + 0.05 × a)`, renormalized, where `a` is how many units better the chosen mode is than the
+  recommended one on that figure, capped to −1…1. Re-confirming the same mode does nothing.
 
 ### Verdicts
 
-`core/coordinator.py` is the only code that picks a winner. The baseline recommends the highest utility. A changed
+`core/coordinator.py` is the only code that picks a winner. The baseline recommends the best score. A changed
 scenario applies the switch rule below. Each result is stored on the trip as an `Evaluation` (figures plus verdict), and
 everything downstream reads it.
 
 ### Surge and switching
 
-Car duration × 1.5. Switch only if utility gain ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or ≥ 100 g CO₂ saved). Ties within
+Car ride time × 1.5. Switch only if the score is better by ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or ≥ 100 g CO₂ saved). Ties within
 0.01 go to lower carbon.
 
 ### Carpool

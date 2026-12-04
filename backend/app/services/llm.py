@@ -68,24 +68,24 @@ user raises a factor not in the facts, say it is outside the current model. Echo
 
 def _summary(f: dict) -> str:
     if f["decision"] == "RECOMMEND":
-        return (f"{label(f['recommended_mode'])} is the recommended mode for this trip: it scores highest on the "
-                "utility formula, which weighs time, cost, and carbon using your preference weights.")
+        return (f"{label(f['recommended_mode'])} is the recommended mode for this trip: it has the best "
+                "score, which weighs time, cost, and carbon using your preference weights.")
     if f["decision"] == "SWITCH":
         return (f"Switching to {label(f['recommended_mode'])} is recommended: it saves {f['time_saved_min']:g} "
                 f"minutes, Rs{f['cost_saved_inr']:g}, and {f['carbon_saved_g']:g}g CO2 compared to staying with "
                 f"{label(f['current_mode'])}, under the current conditions.")
     return (f"Staying with {label(f['current_mode'])} is recommended -- no alternative meets both the "
-            "utility-advantage and minimum-savings thresholds under the current conditions.")
+            "score-advantage and minimum-savings thresholds under the current conditions.")
 
 
 def _reason(f: dict) -> str:
     if f["decision"] == "STAY":
-        return "No alternative cleared both the relative utility-advantage gate and an absolute savings gate."
-    if f["utility_advantage"] is None:
+        return "No alternative cleared both the score-advantage gate and an absolute savings gate."
+    if f["score_advantage"] is None:
         return f"{label(f['recommended_mode'])} was the only usable mode for this trip."
-    reason = f"{label(f['recommended_mode'])} scores {f['utility_advantage']:g} higher on the utility formula"
+    reason = f"{label(f['recommended_mode'])} scores {f['score_advantage']:g} better (lower weighted penalty)"
     if f["decision"] == "SWITCH":
-        return reason + ", clearing the utility-advantage gate and at least one absolute savings threshold."
+        return reason + ", clearing the score-advantage gate and at least one absolute savings threshold."
     return reason + " than the next-best mode considered for this trip."
 
 
@@ -126,7 +126,7 @@ async def explain(f: dict, category: str | None, text: str | None) -> Explanatio
         args = await call_tool(get_settings().groq_model_explanation, _EXPLAIN_SYSTEM, prompt,
                                "submit_explanation", schema, 0.1)
         output = ExplanationResponse(**args, provider="groq")
-        numbers = [f[k] for k in ("utility_advantage", "time_saved_min", "cost_saved_inr", "carbon_saved_g")]
+        numbers = [f[k] for k in ("score_advantage", "time_saved_min", "cost_saved_inr", "carbon_saved_g")]
         guardrails.validate_explanation(output, f["decision"], numbers)
         return output
     except (LLMFailureError, ValueError, TypeError) as exc:
@@ -143,7 +143,7 @@ _COORDINATOR_SYSTEM = """You are the Coordinator. A deterministic engine has ALR
 why in 2-3 sentences using only given numbers. Never pick or imply a different winner, even if another mode scores \
 higher. Echo computed_winner."""
 _VERDICT_BASIS = {
-    "RECOMMEND": "the winner has the highest utility for the traveller's weights",
+    "RECOMMEND": "the winner has the best score for the traveller's weights",
     "SWITCH": "the traveller should switch to the winner because it clears both switch gates",
     "STAY": "the traveller should stay with the winner because no alternative clears both switch gates",
 }
@@ -160,7 +160,7 @@ def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -
             return f"we stay with {label(winner)}"
         if verdict.decision == "SWITCH":
             return f"the decision is to switch to {label(winner)}"
-        return "the utility formula selects it"
+        return "the weighted score selects it"
 
     def concession(mode: str) -> str:
         if staying:
@@ -193,7 +193,7 @@ def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -
         second.append(AgentArgument(agent=agent, round=2, mode_advocated=mode, message=closing,
                                     stance="rebut" if won else "concede"))
     basis = {
-        "RECOMMEND": f"the utility formula selects {label(winner)} as the best balance of time, cost, and carbon "
+        "RECOMMEND": f"the weighted score selects {label(winner)} as the best balance of time, cost, and carbon "
                      "for your weights",
         "SWITCH": f"the decision is to switch to {label(winner)}, which clears both switch gates",
         "STAY": f"the decision is to stay with {label(winner)}, because no alternative clears both switch gates",

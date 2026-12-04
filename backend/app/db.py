@@ -126,11 +126,10 @@ def get_or_create_preference(user_id: str, stated_priority: str | None = None) -
         return _preference(row)
 
 
-def learn_preference(user_id: str, selected: dict[str, float], recommended: dict[str, float]) -> UserPreference:
-    """Nudge weights toward what the chosen mode is better at than the recommended one."""
+def learn_preference(user_id: str, advantage: dict[str, float]) -> UserPreference:
+    """Nudge weights toward what the chosen mode is better at than the recommended one (each in -1..1)."""
     current = get_or_create_preference(user_id)
-    moved = {k: max(MIN_WEIGHT, w + LEARNING_RATE * (selected[k] - recommended[k]))
-             for k, w in current.as_weights().items()}
+    moved = {k: max(MIN_WEIGHT, w + LEARNING_RATE * advantage[k]) for k, w in current.as_weights().items()}
     total = sum(moved.values())
     with session() as s:
         row = s.get(PreferenceRow, user_id)

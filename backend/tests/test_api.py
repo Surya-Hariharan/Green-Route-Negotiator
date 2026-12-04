@@ -23,7 +23,7 @@ def signup(client, name="A"):
 def test_full_trip_flow(client, world):
     world.raining = True
     data = baseline(client, aqi=180).json()
-    assert {"trip_id", "modes", "raw_modes", "adjustments", "utilities", "excluded", "verdict",
+    assert {"trip_id", "modes", "raw_modes", "adjustments", "scores", "excluded", "verdict",
             "preference", "weights_used", "current_mode"} <= data.keys()
     assert data["weather"]["is_raining"]
     assert any(p["agent"] == "weather" for p in data["adjustments"]["proposals"])
@@ -36,7 +36,7 @@ def test_full_trip_flow(client, world):
     assert client.post(f"{trip}/explanation", json={}).json()["decision"] == "RECOMMEND"
     assert "candidates" in client.post(f"{trip}/cooperation?departure_hour=8.5").json()
 
-    other = next(m for m in data["utilities"] if m != best)
+    other = next(m for m in data["scores"] if m != best)
     first = client.post(f"{trip}/selection", json={"selected_mode": other}).json()
     again = client.post(f"{trip}/selection", json={"selected_mode": other}).json()
     assert first["weights_changed"] and not again["weights_changed"]
@@ -149,3 +149,21 @@ def test_unusable_current_mode_gets_a_recommendation_instead_of_a_dead_end(clien
     verdict = client.post(f"{trip}/condition-change").json()["verdict"]
     assert verdict["decision"] == "RECOMMEND" and verdict["recommended_mode"] != "metro"
     assert client.post(f"{trip}/selection", json={"selected_mode": "cycling"}).status_code == 200
+
+
+@pytest.mark.parametrize("places", [CHENNAI, COIMBATORE], ids=["chennai", "coimbatore"])
+def test_every_option_is_door_to_door(client, places):
+    data = baseline(client, places).json()
+    for m in (m for m in data["modes"] if m["available"]):
+        kinds = [leg["kind"] for leg in m["legs"]]
+        assert kinds == (["walk", "wait", "ride", "walk"] if m["mode"] in ("bus", "metro") else ["ride", "park"])
+    raw = {m["mode"]: m for m in data["raw_modes"]}
+    assert raw["bus"]["duration_min"] == pytest.approx(sum(leg["minutes"] for leg in raw["bus"]["legs"]))
+
+
+def test_surge_slows_the_car_ride_but_not_the_parking(client):
+    data = baseline(client).json()
+    after = client.post(f"/api/v1/trips/{data['trip_id']}/condition-change").json()["after"]["modes"]
+    minutes = lambda modes: {leg["kind"]: leg["minutes"] for m in modes if m["mode"] == "car" for leg in m["legs"]}  # noqa: E731
+    before, surged = minutes(data["modes"]), minutes(after)
+    assert surged == {"ride": pytest.approx(before["ride"] * 1.5), "park": before["park"]}

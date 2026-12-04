@@ -10,14 +10,14 @@ import { cn, fmt, MODE_IDS, modeInfo, MODES } from '@/lib/modes';
 interface ComparisonProps {
   baseline: Baseline;
   modes: ModeMetrics[];
-  utilities: Baseline['utilities'];
+  scores: Baseline['scores'];
   recommended: string;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
   disabled: boolean;
 }
 
-export function Comparison({ baseline, modes, utilities, recommended, selected, onSelect, disabled }: ComparisonProps) {
+export function Comparison({ baseline, modes, scores, recommended, selected, onSelect, disabled }: ComparisonProps) {
   const { weather } = baseline;
   return (
     <Section
@@ -28,7 +28,7 @@ export function Comparison({ baseline, modes, utilities, recommended, selected, 
         {MODE_IDS.map((id) => {
           const { label, Icon } = MODES[id];
           const m = modes.find((x) => x.mode === id);
-          const utility = utilities[id];
+          const score = scores[id];
           return (
             <button
               key={id}
@@ -50,10 +50,10 @@ export function Comparison({ baseline, modes, utilities, recommended, selected, 
                   ) : 'Unavailable for this trip'}
                 </span>
               </span>
-              {utility && (
-                <span className="flex shrink-0 flex-col items-end">
-                  <span className="text-[9px] uppercase text-white/40">Utility</span>
-                  <span className="text-xs font-bold tabular-nums text-[#8EE074]">{utility.utility.toFixed(2)}</span>
+              {score && (
+                <span className="flex shrink-0 flex-col items-end" title="Weighted time, cost and CO₂. Lower is better.">
+                  <span className="text-[9px] uppercase text-white/40">Score ↓</span>
+                  <span className="text-xs font-bold tabular-nums text-[#8EE074]">{score.penalty.toFixed(2)}</span>
                 </span>
               )}
             </button>

@@ -125,7 +125,7 @@ export function TripPage() {
           {baseline && (
             <>
               <Comparison
-                baseline={baseline} modes={modes} utilities={surged?.after.utilities ?? baseline.utilities}
+                baseline={baseline} modes={modes} scores={surged?.after.scores ?? baseline.scores}
                 recommended={verdict!.recommended_mode} selected={selected} onSelect={pickMode} disabled={busy}
               />
               <button

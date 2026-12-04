@@ -56,9 +56,11 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`.
 The first five fields are required. With a token, the account id replaces `user_id`; without one, ids beginning `usr_`
 are refused.
 
-Response: `trip_id, current_mode, verdict, modes[], raw_modes[], utilities{}, excluded{}, adjustments, weather, aqi,
+Response: `trip_id, current_mode, verdict, modes[], raw_modes[], scores{}, excluded{}, adjustments, weather, aqi,
 preference, weights_used`. Each mode has `distance_km, duration_min, estimated_cost_inr, estimated_carbon_g, available,
-routing_source, routing_disclosure, route_geometry, stops, traffic_segments`.
+routing_source, routing_disclosure, route_geometry, stops, traffic_segments, legs[]`. `duration_min` is door to door;
+each leg is `{kind: walk|wait|ride|park, minutes, distance_km}`. Each score is
+`{mode, time_units, cost_units, carbon_units, penalty}`; lower `penalty` is better.
 
 ### Other trip bodies
 
@@ -79,7 +81,7 @@ selection all use the one in force.
 
 - `decision`: `RECOMMEND`, `SWITCH` or `STAY`. A surge on a trip whose current mode is unusable gives `RECOMMEND`.
 - `recommended_mode`: the answer. On `STAY` it equals `current_mode`.
-- `top_mode`: highest utility, which the switch gates may overrule.
+- `top_mode`: best score, which the switch gates may overrule.
 - `deltas`, `gate_check`: set on `SWITCH` only.
 
 Objection categories: `why_switch, why_stay, what_changed, is_traffic_real, are_emissions_exact, why_this_mode,

@@ -25,7 +25,7 @@ export function Adjustments({ adjustments }: { adjustments: Trail }) {
           <ChevronDown className={cn('h-3.5 w-3.5', open && 'rotate-180')} />
         </span>
       </button>
-      <p className="text-[11px] text-white/60">The specialist agents adjusted the raw route data before the utility formula scored it.</p>
+      <p className="text-[11px] text-white/60">The specialist agents adjusted the raw route data before they were scored.</p>
       {open && [...new Set(resolved.map((r) => r.mode))].map((mode) => (
         <div key={mode} className="flex flex-col gap-1 rounded-xl border border-white/10 bg-white/5 p-2.5">
           <span className="text-[11px] font-bold text-white">{modeInfo(mode).label}</span>

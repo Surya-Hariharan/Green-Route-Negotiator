@@ -6,10 +6,10 @@ const mode = {
   available: true, routing_source: 'google-maps', route_geometry: { type: 'LineString', coordinates: [[76.9, 10.9]] },
 };
 const baseline = {
-  trip_id: 't1', current_mode: 'car', modes: [mode], utilities: {}, excluded: {},
+  trip_id: 't1', current_mode: 'car', modes: [mode], scores: {}, excluded: {},
   verdict: {
     scenario: 'baseline', decision: 'RECOMMEND', current_mode: 'car', recommended_mode: 'car', top_mode: 'car',
-    reason: 'highest utility',
+    reason: 'best score',
   },
   preference: { user_id: 'u', w_time: 0.45, w_cost: 0.3, w_carbon: 0.25, trip_count: 0 },
 };
