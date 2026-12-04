@@ -36,6 +36,7 @@ ride request in place with no trip.
 | `users` | Anyone who owns data: `id`, `kind` (`account`, `anonymous`, `demo`), `created_at` |
 | `accounts` | Email or phone (unique, at least one), password hash, profile |
 | `account_preferred_modes` | One row per preferred mode, ordered |
+| `external_identities` | Google or GitHub identities that sign in to an account |
 
 An anonymous device gets a `users` row when it first saves a trip, not when its token is issued.
 
@@ -87,7 +88,7 @@ Seats left are counted from accepted requests. Accepting locks the offer row on 
 ```bash
 cd backend
 python -m app.manage setup        # migrate, then seed
-python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0002')"
+python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0003')"
 ```
 
 After editing `tables.py`, generate a migration against an up-to-date database and review it. Startup applies migrations itself unless `AUTO_MIGRATE` is off, which

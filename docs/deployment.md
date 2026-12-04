@@ -24,6 +24,18 @@ With `GREENROUTE_ENV=production` the API refuses to start unless:
 
 `python -m app.manage check` reports the same. Interactive API docs are disabled in production.
 
+## Social sign-in
+
+Optional, web only. A button appears once both values for that provider are set; restart the API afterwards.
+`PUBLIC_WEB_URL` must be the address in the browser's address bar (`localhost` and `127.0.0.1` are not the same),
+and `https` anywhere but on your own machine.
+
+- **Google:** in Google Cloud console, under APIs & Services → Credentials, create an OAuth client ID of type
+  *Web application*. Add the redirect URI `<PUBLIC_WEB_URL>/api/v1/auth/oauth/google/callback`. While the consent
+  screen is in testing, only listed test users can sign in.
+- **GitHub:** under Settings → Developer settings → OAuth Apps, create an app with the callback URL
+  `<PUBLIC_WEB_URL>/api/v1/auth/oauth/github/callback`.
+
 ## Environment variables
 
 ### Backend
@@ -38,6 +50,9 @@ With `GREENROUTE_ENV=production` the API refuses to start unless:
 | `DEFAULT_CITY` | `coimbatore` | Rates used outside every seeded city |
 | `JWT_SECRET` | random per run | **Required in production.** 32+ random characters |
 | `JWT_TTL_SECONDS` | 604800 | Account token lifetime |
+| `PUBLIC_WEB_URL` | `http://localhost:5173` | Where browsers reach the web app; social sign-in returns here |
+| `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | – | [Google sign-in](#social-sign-in) |
+| `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | – | [GitHub sign-in](#social-sign-in) |
 | `RATE_LIMIT_AUTH_PER_MIN` | 10 | Sign-in and anonymous tokens per address; 0 is off |
 | `RATE_LIMIT_PROVIDER_PER_MIN` | 60 | Provider-backed routes per address; see [security](security.md#rate-limits) |
 | `CORS_ALLOW_ORIGINS` | local dev origins | Needed only for cross-origin browsers |

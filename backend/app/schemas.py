@@ -231,7 +231,11 @@ class CooperationResponse(BaseModel):
 class SignUpRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=8, max_length=72)
-    name: str = Field(min_length=1, max_length=100)
+    name: str = Field(default="", max_length=100)
+    first_name: str = Field(default="", max_length=60)
+    last_name: str = Field(default="", max_length=60)
+    phone_code: str = Field(default="+91", max_length=8)
+    phone_number: str = Field(default="", max_length=32)
     location: str = Field(default="", max_length=200)
     personality_tag: str = Field(default="", max_length=100)
 
@@ -243,6 +247,10 @@ class LoginRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
+    first_name: str | None = Field(default=None, max_length=60)
+    last_name: str | None = Field(default=None, max_length=60)
+    phone_code: str | None = Field(default=None, max_length=8)
+    phone: str | None = Field(default=None, max_length=32)
     location: str | None = Field(default=None, max_length=200)
     personality_tag: str | None = Field(default=None, max_length=100)
     preferred_modes: list[Literal[TRACKED_MODES]] | None = Field(default=None, max_length=10)
@@ -254,6 +262,9 @@ class User(BaseModel):
     email: str | None
     phone: str | None
     name: str
+    first_name: str = ""
+    last_name: str = ""
+    phone_code: str = "+91"
     location: str
     personality_tag: str
     preferred_modes: list[str]
@@ -352,6 +363,7 @@ class Meta(BaseModel):
     demo_trip: DemoTrip | None
     voice_input: bool
     server_speech: bool
+    sign_in_providers: list[str]
 
 
 class VoiceInterpretResponse(BaseModel):

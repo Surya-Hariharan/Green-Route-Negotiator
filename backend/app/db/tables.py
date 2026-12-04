@@ -19,6 +19,7 @@ from sqlalchemy.types import TypeDecorator
 from app.core.models import TRACKED_MODES
 
 USER_KINDS = ("account", "anonymous", "demo")
+SIGN_IN_PROVIDERS = ("google", "github")
 DRIVER_MODES = ("car", "two_wheeler")
 STATION_MODES = ("bus", "metro")
 SCENARIOS = ("baseline", "surge")
@@ -84,10 +85,24 @@ class AccountRow(Base):
     phone: Mapped[str | None] = mapped_column(String(32), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(100))
+    first_name: Mapped[str] = mapped_column(String(60), default="")
+    last_name: Mapped[str] = mapped_column(String(60), default="")
+    phone_code: Mapped[str] = mapped_column(String(8), default="+91")
     location: Mapped[str] = mapped_column(String(200), default="")
     personality_tag: Mapped[str] = mapped_column(String(100), default="")
     avatar_url: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class ExternalIdentityRow(Base):
+    """A Google or GitHub identity that signs in to an account."""
+
+    __tablename__ = "external_identities"
+    __table_args__ = (one_of("provider", SIGN_IN_PROVIDERS), UniqueConstraint("user_id", "provider"))
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("accounts.user_id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
 class PreferredModeRow(Base):

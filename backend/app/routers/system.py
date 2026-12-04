@@ -7,6 +7,7 @@ from fastapi import APIRouter, Response
 from app import schemas, seeds
 from app.config import get_settings
 from app.db import reference, session
+from app.services import oauth
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
 logger = logging.getLogger(__name__)
@@ -41,4 +42,5 @@ def meta():
         demo = schemas.DemoTrip(**{end: schemas.Place(**trip[end]) for end in ("origin", "destination")})
     voice = bool(settings.elevenlabs_api_key)
     return schemas.Meta(demo_mode=settings.demo_mode, cities=reference.cities(), default_city=settings.default_city,
-                        demo_trip=demo, voice_input=voice, server_speech=voice)
+                        demo_trip=demo, voice_input=voice, server_speech=voice,
+                        sign_in_providers=oauth.configured())

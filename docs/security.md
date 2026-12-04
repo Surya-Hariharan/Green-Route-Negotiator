@@ -5,6 +5,10 @@ To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 ## Authentication
 
 - Email or phone plus password; PBKDF2-HMAC-SHA256, 600,000 iterations, per-user salt, constant-time comparison.
+- Optional Google and GitHub sign-in: authorization-code flow with PKCE and a state cookie. Only a
+  provider-verified email is accepted. The token is collected through a short-lived `HttpOnly` cookie, never a URL.
+  An identity is never attached to an existing password account with the same email, because sign-up does not verify
+  addresses. Such accounts have no password, so they cannot sign in on mobile yet.
 - HS256 JWT signed with `JWT_SECRET`, valid 7 days by default. There is no refresh or revocation; rotating the secret
   signs everyone out. Tokens of a deleted account stop working.
 - Web keeps the token in `localStorage`; mobile in the OS keystore.

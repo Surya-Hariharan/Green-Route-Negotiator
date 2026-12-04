@@ -10,7 +10,7 @@ from app import manage
 from app.config import get_settings
 from app.db import reference, session
 from app.errors import register_error_handlers
-from app.routers import account, places, rides, system, trips, voice
+from app.routers import account, oauth, places, rides, system, trips, voice
 from app.services.external import close_http
 
 settings = get_settings()
@@ -44,7 +44,7 @@ app.add_middleware(
     expose_headers=["X-Speech-Provider", "X-Speech-Voice", "X-Speech-Characters"],
 )
 register_error_handlers(app)
-for module in (system, trips, account, rides, places, voice):
+for module in (system, trips, account, oauth, rides, places, voice):
     app.include_router(module.router)
 
 

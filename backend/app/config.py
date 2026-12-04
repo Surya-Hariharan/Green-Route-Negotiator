@@ -26,6 +26,11 @@ class Settings:
     geocoder_user_agent: str
     jwt_secret: str
     jwt_ttl_seconds: int
+    public_web_url: str
+    google_oauth_client_id: str | None
+    google_oauth_client_secret: str | None
+    github_oauth_client_id: str | None
+    github_oauth_client_secret: str | None
     rate_limit_auth_per_min: int
     rate_limit_provider_per_min: int
     google_maps_api_key: str | None
@@ -44,16 +49,28 @@ class Settings:
     def production(self) -> bool:
         return self.environment == "production"
 
+    def oauth_credentials(self, provider: str) -> tuple[str, str] | None:
+        """A provider's client id and secret, only when both are set."""
+        pair = {
+            "google": (self.google_oauth_client_id, self.google_oauth_client_secret),
+            "github": (self.github_oauth_client_id, self.github_oauth_client_secret),
+        }.get(provider)
+        return pair if pair and all(pair) else None
+
     def problems(self) -> list[str]:
         """What makes this configuration unfit for production."""
         if not self.production:
             return []
+        social = self.oauth_credentials("google") or self.oauth_credentials("github")
+        local = self.public_web_url.startswith(("http://localhost", "http://127.0.0.1"))
         checks = (
             (len(os.getenv("JWT_SECRET", "")) < 32, "JWT_SECRET must be set to 32 or more characters"),
             (not self.database_url.startswith("postgresql"), "DATABASE_URL must point to PostgreSQL"),
             (self.demo_mode, "DEMO_MODE must be off"),
             (not self.google_maps_api_key, "GOOGLE_MAPS_API_KEY is required for routing"),
             ("*" in self.cors_allow_origins, "CORS_ALLOW_ORIGINS must not contain *"),
+            (bool(social) and not (local or self.public_web_url.startswith("https://")),
+             "PUBLIC_WEB_URL must use https for social sign-in"),
         )
         return [message for failed, message in checks if failed]
 
@@ -99,6 +116,11 @@ def get_settings() -> Settings:
         geocoder_user_agent=_env("GEOCODER_USER_AGENT", "GreenRouteNegotiator/3.0"),
         jwt_secret=secret,
         jwt_ttl_seconds=int(_env("JWT_TTL_SECONDS", str(7 * 24 * 3600))),
+        public_web_url=_env("PUBLIC_WEB_URL", "http://localhost:5173").rstrip("/"),
+        google_oauth_client_id=_env("GOOGLE_OAUTH_CLIENT_ID") or None,
+        google_oauth_client_secret=_env("GOOGLE_OAUTH_CLIENT_SECRET") or None,
+        github_oauth_client_id=_env("GITHUB_OAUTH_CLIENT_ID") or None,
+        github_oauth_client_secret=_env("GITHUB_OAUTH_CLIENT_SECRET") or None,
         rate_limit_auth_per_min=int(_env("RATE_LIMIT_AUTH_PER_MIN", "10")),
         rate_limit_provider_per_min=int(_env("RATE_LIMIT_PROVIDER_PER_MIN", "60")),
         google_maps_api_key=_env("GOOGLE_MAPS_API_KEY") or None,

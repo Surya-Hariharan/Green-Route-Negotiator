@@ -13,7 +13,17 @@ from app import schemas
 from app.core.learning import learned_weights
 from app.core.models import UserPreference
 from app.db.session import insert_if_absent, session
-from app.db.tables import AccountRow, LessonRow, OfferRow, PreferredModeRow, RideRequestRow, TripRow, UserRow, utcnow
+from app.db.tables import (
+    AccountRow,
+    ExternalIdentityRow,
+    LessonRow,
+    OfferRow,
+    PreferredModeRow,
+    RideRequestRow,
+    TripRow,
+    UserRow,
+    utcnow,
+)
 from app.errors import ValidationError
 
 DEFAULT_PREFERRED_MODES = ("car", "two_wheeler", "cycling")
@@ -31,7 +41,7 @@ def password_matches(password: str, stored: str) -> bool:
     try:
         algorithm, iterations, salt, digest = stored.split("$")
     except ValueError:
-        return False  # seeded demo drivers carry no password
+        return False  # demo drivers and social accounts carry no password
     if algorithm != _ALGORITHM:
         return False
     candidate = pbkdf2_hmac("sha256", password.encode(), salt.encode(), int(iterations)).hex()
@@ -45,13 +55,23 @@ def ensure_user(s: Session, user_id: str, kind: str = "anonymous") -> None:
     insert_if_absent(s, UserRow, id=user_id, kind=kind, created_at=utcnow())
 
 
+def _split_name(name: str) -> tuple[str, str]:
+    parts = name.strip().split(None, 1)
+    return (parts[0], parts[1]) if len(parts) == 2 else (parts[0] if parts else "", "")
+
+
 def _user(s: Session, account: AccountRow) -> schemas.User:
     modes = s.scalars(select(PreferredModeRow.mode).where(PreferredModeRow.user_id == account.user_id)
                       .order_by(PreferredModeRow.position))
     created = s.get(UserRow, account.user_id).created_at
+    fallback_first, fallback_last = _split_name(account.name)
+    first_name = account.first_name or fallback_first
+    last_name = account.last_name or fallback_last
     return schemas.User(
-        id=account.user_id, email=account.email, phone=account.phone, name=account.name, location=account.location,
-        personality_tag=account.personality_tag, preferred_modes=list(modes), avatar_url=account.avatar_url,
+        id=account.user_id, email=account.email, phone=account.phone, name=account.name,
+        first_name=first_name, last_name=last_name, phone_code=account.phone_code or "+91",
+        location=account.location, personality_tag=account.personality_tag,
+        preferred_modes=list(modes), avatar_url=account.avatar_url,
         created_at=created.isoformat().replace("+00:00", "Z"),
     )
 
@@ -66,28 +86,71 @@ def _set_modes(s: Session, user_id: str, modes: list[str]) -> None:
     s.add_all(PreferredModeRow(user_id=user_id, mode=m, position=i) for i, m in enumerate(dict.fromkeys(modes)))
 
 
+def _new_account(s: Session, identifier: str, **fields) -> AccountRow:
+    """Raises IntegrityError if another request claimed the identifier first."""
+    user_id = f"usr_{uuid.uuid4().hex}"
+    s.add(UserRow(id=user_id, kind="account"))
+    s.flush()
+    account = AccountRow(user_id=user_id, email=identifier if "@" in identifier else None,
+                         phone=None if "@" in identifier else identifier, **fields)
+    s.add(account)
+    s.flush()
+    _set_modes(s, user_id, list(DEFAULT_PREFERRED_MODES))
+    return account
+
+
 def create_user(body: schemas.SignUpRequest) -> schemas.User:
     identifier = body.identifier.strip().lower()
+    first_name = body.first_name.strip()
+    last_name = body.last_name.strip()
+    full_name = f"{first_name} {last_name}".strip() or body.name.strip()
+    if not full_name:
+        raise ValidationError("Name is required.")
+    if not first_name:
+        first_name, last_name = _split_name(full_name)
+    phone_code = body.phone_code.strip() or "+91"
+    raw_phone = body.phone_number.strip()
+    explicit_phone = f"{phone_code}{raw_phone}" if raw_phone and not raw_phone.startswith("+") else raw_phone
     taken = ValidationError("An account with this identifier already exists.")
-    user_id = f"usr_{uuid.uuid4().hex}"
     with session() as s:
         if _by_identifier(s, identifier):
             raise taken
-        s.add(UserRow(id=user_id, kind="account"))
-        s.flush()
-        account = AccountRow(
-            user_id=user_id, email=identifier if "@" in identifier else None,
-            phone=None if "@" in identifier else identifier, password_hash=hash_password(body.password),
-            name=body.name.strip(), location=body.location.strip(), personality_tag=body.personality_tag.strip(),
-        )
-        s.add(account)
+        if explicit_phone and _by_identifier(s, explicit_phone):
+            raise ValidationError("An account with this phone number already exists.")
         try:
-            s.flush()
-        except IntegrityError:  # another request claimed the identifier between the check and the insert
+            extra_phone = {"phone": explicit_phone} if ("@" in identifier and explicit_phone) else {}
+            account = _new_account(
+                s, identifier, password_hash=hash_password(body.password), name=full_name,
+                first_name=first_name, last_name=last_name, phone_code=phone_code,
+                location=body.location.strip(), personality_tag=body.personality_tag.strip(),
+                **extra_phone,
+            )
+        except IntegrityError:
             raise taken from None
-        _set_modes(s, user_id, list(DEFAULT_PREFERRED_MODES))
         s.commit()
         return _user(s, account)
+
+
+def sign_in_external(provider: str, subject: str, email: str, name: str) -> str | None:
+    """The account this identity opens, created on first use.
+
+    None if the email already belongs to an account. It is never linked automatically: sign-up does not
+    verify addresses, so whoever registered it may not be its owner and would keep their password.
+    """
+    with session() as s:
+        if link := s.get(ExternalIdentityRow, (provider, subject)):
+            return link.user_id
+        if _by_identifier(s, email):
+            return None
+        try:
+            account = _new_account(s, email, password_hash="", name=name)  # "" matches no password
+            s.add(ExternalIdentityRow(provider=provider, subject=subject, user_id=account.user_id))
+            s.commit()
+        except IntegrityError:  # the same sign-in finished twice at once
+            s.rollback()
+            link = s.get(ExternalIdentityRow, (provider, subject))
+            return link.user_id if link else None
+        return account.user_id
 
 
 def authenticate(identifier: str, password: str) -> schemas.User | None:
@@ -109,13 +172,31 @@ def update_user(user_id: str, body: schemas.UpdateProfileRequest) -> schemas.Use
     modes = changes.pop("preferred_modes", None)
     if "avatar_base64" in changes:
         changes["avatar_url"] = changes.pop("avatar_base64")
+    if "phone" in changes:
+        changes["phone"] = changes["phone"].strip() or None
     with session() as s:
         account = s.get(AccountRow, user_id)
+        if "first_name" in changes or "last_name" in changes:
+            first = (changes.get("first_name", account.first_name) or "").strip()
+            last = (changes.get("last_name", account.last_name) or "").strip()
+            changes["first_name"] = first
+            changes["last_name"] = last
+            combined = f"{first} {last}".strip()
+            if combined and "name" not in changes:
+                changes["name"] = combined
+        elif "name" in changes:
+            first, last = _split_name(changes["name"])
+            changes["first_name"] = first
+            changes["last_name"] = last
         for key, value in changes.items():
             setattr(account, key, value)
         if modes is not None:
             _set_modes(s, user_id, modes)
-        s.commit()
+        try:
+            s.commit()
+        except IntegrityError:
+            s.rollback()
+            raise ValidationError("This phone number is already in use.") from None
         return _user(s, account)
 
 

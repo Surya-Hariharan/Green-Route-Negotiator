@@ -10,7 +10,7 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 |---|---|---|---|
 | GET | `/health` | none | `{status, environment}` |
 | GET | `/ready` | none | `{status}`; `503` when the database or reference data is missing |
-| GET | `/meta` | none | `{demo_mode, cities[], default_city, demo_trip, voice_input, server_speech}` |
+| GET | `/meta` | none | `{demo_mode, cities[], default_city, demo_trip, voice_input, server_speech, sign_in_providers[]}` |
 | GET | `/places/search?q=&lat=&lon=` | token | → up to 5 `{label, lat, lon}` |
 | GET | `/places/reverse?lat=&lon=` | token | → `{label, lat, lon}` |
 
@@ -21,6 +21,9 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 | POST | `/auth/anonymous` | none | → `{access_token, token_type, user_id}` |
 | POST | `/auth/signup` | none | `{identifier, password, name, location?, personality_tag?}` → token |
 | POST | `/auth/login` | none | `{identifier, password}` → token |
+| GET | `/auth/oauth/{google\|github}` | none | browser visit; redirects to the provider |
+| GET | `/auth/oauth/{provider}/callback` | none | the provider returns here; redirects to the web app's `/login` |
+| POST | `/auth/oauth/session` | cookie | → token, once the callback has succeeded |
 | GET | `/users/me` | account | → `{user, impact}` |
 | PUT | `/users/me` | account | any of `name, location, personality_tag, preferred_modes, avatar_base64` → `{user, impact}` |
 | GET | `/users/me/history` | account | → latest 20 journeys |
