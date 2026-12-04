@@ -32,3 +32,8 @@ Hold the mic → record → `/voice/transcribe` → `/voice/interpret` → `/tri
 | `EXPO_PUBLIC_API_URL` | Backend address for builds; unset in development |
 
 After changing native dependencies, icons or `app.config.js`, run `npx expo prebuild --clean` and rebuild.
+
+## Rides and places
+
+The Rides tab (signed in) publishes offers and handles requests; the trip screen lists rides that fit. Places are searched
+through the API, and the demo trip appears only when the server is in demo mode.

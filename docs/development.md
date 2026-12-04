@@ -5,8 +5,9 @@
 Requirements: Python 3.11–3.15, Node 24 or newer (or 22.22+), and for mobile an Android SDK or Xcode. Commands are in the
 [README](../README.md#quick-start). Environment variables are listed in [deployment.md](deployment.md#environment-variables).
 
-Without keys the backend serves the fixed demo trip (Tidel Park → PSG Tech) from a cached route and uses templates in
-place of the language model.
+To work without provider keys set `DEMO_MODE=1`: the demo trip (Tidel Park → PSG Tech) then has a recorded route, and
+bus, metro and drivers are invented. Narration uses templates. Run the tests against PostgreSQL with
+`TEST_DATABASE_URL=postgresql://user:password@host:5432/name pytest`.
 
 The web dev server proxies `/api` to port 8000. The mobile app calls port 8000 on the machine running Metro, so for a
 physical device start the backend with `--host 0.0.0.0`.

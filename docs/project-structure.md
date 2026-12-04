@@ -10,7 +10,10 @@
 │   │   ├── routers/     HTTP endpoints
 │   │   ├── auth.py      Tokens and ownership checks
 │   │   ├── config.py    The only reader of environment variables
-│   │   ├── db.py        Tables and queries
+│   │   ├── db/          Tables, sessions and queries
+│   │   ├── migrations/  Alembic revisions
+│   │   ├── seeds/       Versioned reference and demo data
+│   │   ├── manage.py    Operator commands
 │   │   ├── errors.py    Domain errors and their HTTP status
 │   │   ├── schemas.py   Request and response bodies
 │   │   └── main.py      Application entry point
@@ -53,7 +56,7 @@
 
 - **Frontend, mobile, backend** are independent projects with their own dependencies and lock files.
 - **Shared libraries:** none, deliberately (see [architecture.md](architecture.md#design-decisions)).
-- **Infrastructure:** only CI so far. Add an `infra/` directory when there is real deployment code to hold.
+- **Infrastructure:** CI, a Dockerfile per web app and API, and `compose.yaml` at the root.
 - **Configuration** lives beside the app that reads it; repository-wide editor and git settings live at the root.
 - **Tests:** `backend/tests/`; web tests sit next to the file they cover as `*.test.ts`.
 

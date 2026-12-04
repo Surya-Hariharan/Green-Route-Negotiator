@@ -1,6 +1,6 @@
 # Backend
 
-FastAPI on Python, SQLAlchemy over SQLite.
+FastAPI on Python, SQLAlchemy over PostgreSQL or SQLite, migrations by Alembic.
 
 ## Layers
 
@@ -13,16 +13,21 @@ FastAPI on Python, SQLAlchemy over SQLite.
 | Service | Responsibility |
 |---|---|
 | `trips.py` | Baseline, condition change, selection, explanation facts, negotiation |
-| `routing.py` | Google Routes, cached demo fallback, simulated bus and metro |
+| `routing.py` | Google Routes; demo mode adds the recorded route and estimated bus and metro |
 | `limits.py` | Per-address rate limits |
 | `llm.py` | Groq calls, prompts and deterministic fallbacks |
-| `cooperation.py` | Carpool and relay matching |
-| `voice.py` | Intent, geocoding, narration script, audio clips |
+| `rides.py` | Offering, matching and requesting rides |
+| `geocoding.py` | Place search and reverse lookup |
+| `voice.py` | Intent, narration script, audio clips |
 | `external.py` | Shared HTTP client, weather, speech synthesis and transcription |
 
 ## Business rules
 
+`db/` holds the tables and queries; `seeds/` the reference and demo data; `manage.py` the operator commands.
+
 ### Factors
+
+Real-world figures live in each city's rate card ([database.md](database.md#reference-data)). The initial values:
 
 | Mode | gCO₂/km | ₹/km | Basis |
 |---|---|---|---|
@@ -64,8 +69,8 @@ Every mode is a list of legs, and its duration is their sum (`core/options.py`).
 | Car, two-wheeler, cycling | ride, park | Parking 4, 1.5 and 0.5 min |
 | Bus, metro | walk, wait, ride, walk | Walking 4.8 km/h over 1.3 × the straight line; wait 7 and 5 min |
 
-Where no station list covers the area, bus assumes a 0.4 km walk at each end. The ride covers the transit path at the
-road route's pace (bus × 1.5, metro × 0.8).
+Bus and metro are estimates offered only in demo mode. Where no station list covers the area, bus assumes a 0.4 km walk
+at each end. The ride covers the transit path at the road route's pace (bus × 1.5, metro × 0.8).
 
 ### Scoring and learning
 
@@ -92,11 +97,15 @@ Riding time is multiplied for modes that share the road: car and bus × 1.5, two
 unaffected, as are walking, waiting and parking. Switch only if the score is better by ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or
 ≥ 100 g CO₂ saved). Ties within 0.01 go to lower carbon.
 
-### Shared car
+### Ride sharing
 
-When the traveller is willing and a commuter matches (score ≥ 0.2 and a workable match type), `shared_car` is offered as
-its own option: the car journey plus a 5 min pickup wait, less ₹3 and 113 g CO₂ per km. The solo car is unchanged.
-Savings and cooperation are recorded only when it is chosen.
+An offer fits a trip when it starts within 1.5 km of the traveller, leaves within the driver's window, and either ends
+within 1.5 km of the destination (whole journey) or covers at least half of it (part way). Fit score:
+`1 − 0.35·pickup/1.5 km − 0.35·remaining/direct − 0.3·minutes apart/window`.
+
+`shared_car` is offered when a car with a free seat covers the whole journey: the car trip plus the card's pickup wait,
+less its fare and CO₂ share. A journey counts as shared only once a driver has accepted the traveller. There is no
+payment; riders and drivers arrange it themselves.
 
 ## Guardrails
 
@@ -108,14 +117,14 @@ A language model writes templates, never figures. It quotes a value as a placeho
   Coordinator: only the winner);
 - does not give exactly one argument per agent in each round, or declares another winner or decision.
 
-This covers negotiation, explanations and carpool mediation. Stances, limitations and confidence notes are set by the
+This covers negotiation and explanations. Stances, limitations and confidence notes are set by the
 server. The checks cannot judge meaning: a sentence with no figure and only permitted modes can still be poorly argued.
 
 ## Failure behaviour
 
 | Failure | Result |
 |---|---|
-| Google routing | Cached route for the demo trip; otherwise that mode is unavailable |
+| Google routing | That mode is unavailable; in demo mode the demo trip uses a recorded route |
 | All modes unavailable | `502 RoutingUnavailableError` |
 | Weather | Ignored; the Conditions agent then applies no rain rules |
 | Language model (8 s per call, 15 s per negotiation, no retries) | Template |

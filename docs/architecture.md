@@ -8,7 +8,7 @@ flowchart LR
     Mobile["Mobile (Expo)"] -->|REST /api/v1| API
     subgraph API["Backend (FastAPI)"]
         Routers --> Services --> Core
-        Services --> DB[(SQLite)]
+        Services --> DB[(PostgreSQL or SQLite)]
         Routers --> DB
     end
     Services --> Google["Google Maps"]
@@ -16,15 +16,13 @@ flowchart LR
     Services --> Groq
     Services --> Eleven["ElevenLabs"]
     Services --> OSM["OpenStreetMap geocoding"]
-    Web --> Photon["Photon place search"]
-    Mobile --> Nominatim["Nominatim place search"]
 ```
 
 ## Trip lifecycle
 
-1. **Baseline** – build door-to-door options, apply the agents' adjustments, add a shared car if a commuter matches,
-   and have the Coordinator store a verdict.
-2. **Narration** – negotiation, explanation, voice and carpool mediation describe that verdict.
+1. **Baseline** – build door-to-door options from the city's rate card, apply the agents' adjustments, add a shared car if
+   an offered ride covers the journey, and have the Coordinator store a verdict.
+2. **Narration** – negotiation, explanation and voice describe that verdict.
 3. **Selection** – the choice is recorded; overriding the recommendation teaches the weights, at most once per trip.
 4. **Condition change** – a simulated traffic surge slows the road modes and produces a SWITCH or STAY verdict.
 
@@ -49,17 +47,25 @@ All five are fixed rules; see [backend.md](backend.md#agents).
 | Every external provider is optional | The demo and tests run offline | Several degraded paths to keep working |
 | Three layers: routers, services, core | `core` is pure and easy to test | Its types double as response models |
 | One implementation per concern, no interface layer | Less indirection to follow | Swapping a provider means editing its module |
-| SQLite | No infrastructure to run | One server instance |
-| Trips stored as one JSON document | A trip is always read and written whole | Not queryable by field |
+| PostgreSQL, with SQLite for local runs | Real constraints and concurrency, still nothing to install for development | Two databases to test |
+| Figures in versioned rate cards | Change without a release; old trips keep their numbers | Needs seeding |
+| Verdicts stored as immutable JSON snapshots | A verdict is read whole and never edited | Their inner fields are not queryable |
 | No shared package between web and mobile | Sharing needs workspace and Metro setup for little code | API types exist twice; change both with the backend |
 | Surge scales the stored road routes | Comparable before and after, no extra routing call | Does not model rerouting |
 
-## Simulated data
+## Real and simulated
 
-Bus and metro routes, their fares, traffic colouring, the traffic surge and the carpool commuter pool are simulated.
-Known stations cover central Chennai only; elsewhere metro is reported unavailable.
+| Data | Source |
+|---|---|
+| Road routes | Google Routes |
+| Rides | Offers published by users |
+| Fares, emissions, parking, waiting | Seeded rate cards: estimates until verified |
+| Traffic surge and traffic colouring | Simulated |
+| Bus and metro, demo drivers, demo trip | Invented, and only in demo mode |
+
+Without demo mode, bus and metro are reported unavailable until a real transit source is connected.
 
 ## Scaling notes
 
-The first limits are SQLite and in-process caches (speech audio). Moving past one instance means a server database and a
-shared cache; the changes stay inside `app/db.py`, `app/services/external.py` and `app/services/voice.py`.
+Run one API process: rate limits, geocoding results and speech audio are cached in memory. Moving past one instance
+means a shared store for those; the changes stay inside `app/services/`.

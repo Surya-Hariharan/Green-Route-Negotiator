@@ -6,7 +6,8 @@ React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Zod.
 
 | Path | Page | Sign-in |
 |---|---|---|
-| `/` | Home and demo trip | required |
+| `/` | Home, with the demo trip in demo mode | required |
+| `/rides` | Offer rides and answer requests | required |
 | `/trip`, `/trip/:tripId` | Planner, map, decision, negotiation | required |
 | `/profile` | Profile, journey history, edit | required |
 | `/impact` | Impact dashboard | required |
@@ -42,5 +43,5 @@ schemas in step with `backend/app/schemas.py`. The client signs the user out onl
 
 ## Maps and search
 
-`MapView` needs `VITE_GOOGLE_MAPS_API_KEY`; without it a notice replaces the map. Place search combines a built-in list
-with Photon (OpenStreetMap), limited to India.
+Places are searched through the API (`/places/search`) when the user presses Enter; no places are built into the app.
+The map rests on the default city from `/meta`, which also says whether to show the demo trip.

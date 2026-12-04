@@ -7,6 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Added
 
+- Ride sharing between accounts (`/rides/*`, a Rides page and tab), replacing the invented commuter pool.
+- PostgreSQL support, a normalised schema with foreign keys, and Alembic migrations.
+- Cities and versioned rate cards holding fuel, fares, emissions, parking and waiting figures.
+- `/meta`, `/ready`, `/places/search`, `/places/reverse` and account deletion.
+- Dockerfiles, `compose.yaml`, production configuration checks, and `python -m app.manage`.
 - Voice endpoints in the main backend, so mobile voice planning targets one API.
 - `/users/me/impact` and `/users/me/preference`.
 - Backend tests, repository checks, CI workflow, and documentation under `docs/`.
@@ -14,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Changed
 
+- **Breaking:** the database starts fresh. `PREFERENCE_DB_PATH`, `SQLITE_DB_PATH` and `DEFAULT_*` coordinates are gone;
+  use `DATABASE_URL`.
+- **Breaking API:** cooperation returns real ride offers, takes no `departure_hour` and has no AI mediation; baseline
+  responses include `city` and `departs_at`.
+- Invented stations, transit estimates, drivers and the demo trip load only with `DEMO_MODE`, off by default.
+- Web and mobile search places through the API; built-in place lists were removed.
+- Passwords use 600,000 PBKDF2 iterations.
 - **Breaking API:** each scenario now has a single `verdict`. It replaces `best_mode` (baseline), `switch_decision`
   (condition change) and `computed_winner` (negotiation). Previously stored trips cannot be read.
 - Negotiation, explanation, spoken narration and selection follow that verdict, so they can no longer disagree.

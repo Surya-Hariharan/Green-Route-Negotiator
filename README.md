@@ -14,21 +14,24 @@ planner learns what each user cares about.
 - A conditions agent that weighs rain and air quality and rules unsafe options out
 - One stored verdict per scenario, followed by the debate, explanation and voice narration
 - Simulated traffic surge with a SWITCH / STAY decision
-- Shared-car matching with simulated commuters, journey history and an impact dashboard
+- Ride sharing between users: offer a ride, ask for a seat, share contacts once accepted
+- Journey history and an impact dashboard
+- Per-city fares and emission factors as versioned data
+- PostgreSQL, migrations, containers and production configuration checks
 - Hold-to-talk voice planning on mobile, spoken narration on web
-- Works without third-party keys in a reduced demo mode
+- Demo mode with clearly labelled invented data, off by default
 
 ## Quick start
 
 Needs Python 3.11–3.15 and Node 24 or newer (or 22.22+).
 
 ```bash
-# API on http://localhost:8000 (interactive docs at /docs)
+# API on http://localhost:8000 (interactive docs at /docs). Uses SQLite and sets itself up on first start.
 cd backend
 python -m venv .venv
 .venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
+cp .env.example .env                   # first time only; add your keys
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -45,6 +48,8 @@ cd mobile
 npm install
 npm run android                        # or: npm run ios
 ```
+
+Or run the whole stack with PostgreSQL: see [deployment](docs/deployment.md).
 
 Run every check with `node scripts/check.mjs`.
 

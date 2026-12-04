@@ -4,11 +4,15 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 
 **Auth:** `Authorization: Bearer <token>`. Marked below as *token* (account or anonymous), *account* or *none*.
 
-## Health
+## System
 
 | Method | Path | Auth | Response |
 |---|---|---|---|
 | GET | `/health` | none | `{status, environment}` |
+| GET | `/ready` | none | `{status}`; `503` when the database or reference data is missing |
+| GET | `/meta` | none | `{demo_mode, cities[], default_city, demo_trip, voice_input, server_speech}` |
+| GET | `/places/search?q=&lat=&lon=` | token | → up to 5 `{label, lat, lon}` |
+| GET | `/places/reverse?lat=&lon=` | token | → `{label, lat, lon}` |
 
 ## Accounts
 
@@ -22,13 +26,14 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 | GET | `/users/me/history` | account | → latest 20 journeys |
 | GET | `/users/me/impact` | account | → totals and a 7-day trajectory |
 | GET | `/users/me/preference` | account | → weights, `trip_count`, `has_learned` |
+| DELETE | `/users/me` | account | → `204`; removes everything the account owns |
 
 `identifier` is an email address or phone number. Passwords are 8–72 characters.
 Token response: `{access_token, token_type, user}`.
 
 ## Trips
 
-Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a commuter matches.
+Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when an offered car covers the whole journey.
 
 | Method | Path | Auth |
 |---|---|---|
@@ -38,7 +43,7 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a 
 | POST | `/trips/{trip_id}/condition-change` | token |
 | POST | `/trips/{trip_id}/negotiation` | token |
 | POST | `/trips/{trip_id}/explanation` | token |
-| POST | `/trips/{trip_id}/cooperation?departure_hour=8.5` | token |
+| POST | `/trips/{trip_id}/cooperation` | token |
 
 A trip belongs to whoever planned it; anyone else gets `403`.
 
@@ -52,13 +57,14 @@ A trip belongs to whoever planned it; anyone else gets `403`.
   "stated_priority": "balanced",
   "custom_weights": {"time": 45, "cost": 30, "carbon": 25},
   "aqi": 120,
-  "willing_to_carpool": true
+  "willing_to_carpool": true,
+  "departs_at": "2030-01-01T09:00:00+05:30"
 }
 ```
 
-The four coordinates are required. The trip belongs to the token's subject.
+The four coordinates are required. `departs_at` defaults to now. The trip belongs to the token's subject.
 
-Response: `trip_id, current_mode, verdict, modes[], raw_modes[], scores{}, assessments[], excluded{}, adjustments, weather, aqi,
+Response: `trip_id, city{id, name, currency, covers_trip, rates_effective_from, rates_source}, departs_at, current_mode, verdict, modes[], raw_modes[], scores{}, assessments[], excluded{}, adjustments, weather, aqi,
 preference, weights_used`. Each mode has `distance_km, duration_min, estimated_cost_inr, estimated_carbon_g, available,
 routing_source, routing_disclosure, route_geometry, stops, traffic_segments, legs[]`. `duration_min` is door to door;
 each leg is `{kind: walk|wait|ride|park, minutes, distance_km}`. Each score is
@@ -74,7 +80,7 @@ is `{agent, advocates, values{}, blocks{}}`, with agents `speed, cost, carbon, c
 | `GET /trips/{trip_id}` | – | `{baseline, surge, selected_mode}`, shaped like the two responses above |
 | negotiation | – | `trip_id, round_1[], round_2[], coordinator{winner, summary, provider}, verdict` |
 | explanation | `{objection_category?, objection_text?}` | `summary, reason, decision, limitations[], confidence_note, provider` |
-| cooperation | – | `candidates[]` (up to 3), `negotiation` |
+| cooperation | – | `candidates[]` (up to 5), `can_request`, `note` |
 
 ### Verdict
 
@@ -91,6 +97,26 @@ selection all use the one in force.
 
 Objection categories: `why_switch, why_stay, what_changed, is_traffic_real, are_emissions_exact, why_this_mode,
 unsupported_constraint`.
+
+## Rides
+
+All need an account.
+
+| Method | Path | Body → response |
+|---|---|---|
+| POST | `/rides/offers` | `{mode: car\|two_wheeler, origin_lat, origin_lon, origin_name, dest_lat, dest_lon, destination_name, departs_at, window_min?, seats?}` → offer |
+| GET | `/rides/offers/mine` | → your offers with their requests |
+| DELETE | `/rides/offers/{id}` | → `204`; cancels the offer and its requests |
+| POST | `/rides/requests` | `{offer_id, trip_id}` → `{id, status}`; the offer must fit your trip |
+| GET | `/rides/requests/mine` | → your requests |
+| POST | `/rides/requests/{id}/decision` | `{accept}` → `204`; driver only |
+| DELETE | `/rides/requests/{id}` | → `204`; rider only |
+
+`departs_at` carries a time zone. `contact{email, phone}` appears on both sides only once a request is accepted.
+
+A match: `offer_id, driver_name, driver_mode, departs_at, cooperation_type (shared_ride|shared_first_leg),
+compatibility_score, origin_name, destination_name, pickup, dropoff, pickup_gap_m, remaining_distance_m, seats_left,
+estimated_user_cost_saving_inr, estimated_driver_cost_saving_inr, estimated_carbon_saved_g, request, is_demo`.
 
 ## Speech and voice
 
@@ -117,11 +143,12 @@ unsupported_constraint`.
 |---|---|
 | `ValidationError` | 400 |
 | `ForbiddenError` | 403 |
-| `TripNotFoundError`, `ClipNotFoundError` | 404 |
+| `TripNotFoundError`, `RideNotFoundError`, `ClipNotFoundError` | 404 |
+| `ConflictError` | 409 |
 | `RateLimitedError` | 429 |
 | `DecisionFailureError` | 500 |
 | `RoutingUnavailableError`, `SpeechProviderFailureError`, `VoiceProviderFailureError` | 502 |
-| `SpeechUnavailableError` | 503 |
+| `SpeechUnavailableError`, `ReferenceDataError` | 503 |
 
 ## Changing the API
 

@@ -1,73 +1,101 @@
 # Deployment
 
-No hosting configuration is included yet, and these steps have not been exercised against a hosted environment.
+The repository ships container images and a Compose file. They have been run locally, not on a hosted platform.
+
+## The whole stack with Docker
+
+```bash
+cp .env.example .env          # set POSTGRES_PASSWORD, JWT_SECRET, GOOGLE_MAPS_API_KEY
+docker compose up --build -d  # web on http://localhost:8080
+```
+
+`db` is PostgreSQL with a named volume, `api` checks its configuration, migrates, seeds and serves, and `web` is nginx
+serving the built app and forwarding `/api/`. Only `web` is published. Put TLS in front of it.
+
+## Production checks
+
+With `GREENROUTE_ENV=production` the API refuses to start unless:
+
+- `JWT_SECRET` has 32 or more characters;
+- `DATABASE_URL` points to PostgreSQL;
+- `DEMO_MODE` is off;
+- `GOOGLE_MAPS_API_KEY` is set;
+- `CORS_ALLOW_ORIGINS` does not contain `*`.
+
+`python -m app.manage check` reports the same. Interactive API docs are disabled in production.
 
 ## Environment variables
 
-### Backend (`backend/.env`)
+### Backend
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `GREENROUTE_ENV` | `development` | `production` turns the checks on |
+| `DATABASE_URL` | SQLite file | `postgresql://…`; `postgres://…` is accepted too |
+| `DATABASE_POOL_SIZE` | 5 | PostgreSQL connections held |
+| `AUTO_MIGRATE` | on outside production | Migrate and seed on startup |
+| `DEMO_MODE` | off | Invented stations, drivers, transit estimates and the demo trip |
+| `DEFAULT_CITY` | `coimbatore` | Rates used outside every seeded city |
 | `JWT_SECRET` | random per run | **Required in production.** 32+ random characters |
 | `JWT_TTL_SECONDS` | 604800 | Account token lifetime |
 | `RATE_LIMIT_AUTH_PER_MIN` | 10 | Sign-in and anonymous tokens per address; 0 is off |
 | `RATE_LIMIT_PROVIDER_PER_MIN` | 60 | Provider-backed routes per address; see [security](security.md#rate-limits) |
+| `CORS_ALLOW_ORIGINS` | local dev origins | Needed only for cross-origin browsers |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Container only: proxies trusted for the client address |
 | `GOOGLE_MAPS_API_KEY` | – | Routing and geocoding |
+| `GEOCODER_USER_AGENT` | `GreenRouteNegotiator/3.0` | Identifies you to OpenStreetMap's geocoder |
 | `WEATHERSTACK_API_KEY` | – | Weather |
 | `GROQ_API_KEY` | – | Narration and voice intent |
 | `GROQ_MODEL_EXPLANATION`, `GROQ_MODEL_NEGOTIATION`, `GROQ_MODEL_INTENT` | `openai/gpt-oss-20b` | Must support forced tool calls |
 | `ELEVENLABS_API_KEY` | – | Speech; required for voice input |
 | `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL`, `ELEVENLABS_STT_MODEL_ID` | see example | Voice settings |
 | `ELEVENLABS_REQUEST_TIMEOUT_S` | 20 | Synthesis timeout |
-| `PREFERENCE_DB_PATH` | `greenroute_preferences.db` | Database file (`SQLITE_DB_PATH` also accepted) |
-| `DEFAULT_ORIGIN_LON/LAT`, `DEFAULT_DEST_LON/LAT` | Coimbatore demo | Trip served from cache when routing fails |
-| `CORS_ALLOW_ORIGINS` | local dev origins | Comma-separated; needed only for cross-origin browsers |
-| `GREENROUTE_ENV` | `development` | Reported by `/health` |
 | `LOG_LEVEL` | `INFO` | |
 
-### Web (`frontend/.env.local`)
+### Web
 
 | Variable | Purpose |
 |---|---|
-| `VITE_GOOGLE_MAPS_API_KEY` | Map. Public in the bundle: restrict by HTTP referrer |
+| `VITE_GOOGLE_MAPS_API_KEY` | Map. Public in the bundle: a separate key restricted by HTTP referrer |
 | `VITE_API_BASE_URL` | Defaults to `/api/v1` |
 | `GREENROUTE_API_PROXY_TARGET` | Dev and preview proxy only |
+| `API_UPSTREAM` | Container only: where nginx forwards `/api/` |
 
-### Mobile (`mobile/.env`)
+### Mobile
 
 See [mobile.md](mobile.md#configuration).
 
-## Backend
+## Without Docker
 
 ```bash
 cd backend
 pip install .
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m app.manage setup
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips <proxy address>
+
+cd ../frontend && npm ci && npm run build    # serve dist/, forward /api/*, fall back to index.html
 ```
 
-- Run **one process**: SQLite and the audio caches are local to it.
-- Keep the database on persistent storage.
-- Terminate TLS in front of it.
-- Health check: `GET /api/v1/health`.
+## Probes
 
-## Web
+`GET /api/v1/health` says the process is up. `GET /api/v1/ready` returns `503` until the database answers and holds
+reference data.
 
-```bash
-cd frontend
-npm ci && npm run build     # output in dist/
-```
+## Limits to keep in mind
 
-Serve `dist/` as static files with two rules: forward `/api/*` to the backend, and return `index.html` for unknown paths.
+Run **one API process**. Rate limits, geocoding results and audio clips are held in memory; running several needs a
+shared store such as Redis first.
 
 ## Mobile
 
 Set `GOOGLE_MAPS_API_KEY` and an **HTTPS** `EXPO_PUBLIC_API_URL`, then build a release with `npx expo prebuild --clean`
 followed by your Gradle or Xcode release build (or EAS). Configure your own signing key.
 
-## Release checklist
+## Before launch
 
 - [ ] `node scripts/check.mjs` passes
-- [ ] `JWT_SECRET` set
+- [ ] Rate cards verified against current local figures ([database.md](database.md#changing-a-figure))
+- [ ] The [known gaps](security.md#known-gaps) reviewed, especially ride-sharing safety
 - [ ] Keys restricted and different from development
-- [ ] Database backed up
+- [ ] Database backups scheduled, and `purge-anonymous` run periodically
 - [ ] [CHANGELOG.md](../CHANGELOG.md) updated

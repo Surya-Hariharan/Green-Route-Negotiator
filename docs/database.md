@@ -1,62 +1,109 @@
 # Database
 
-SQLite in WAL mode, defined in `backend/app/db.py`. The file is set by `PREFERENCE_DB_PATH`; relative paths resolve
-against `backend/`.
+PostgreSQL in deployment, SQLite for local runs. Set `DATABASE_URL`; when empty, `backend/greenroute.db` is used.
+Tables are declared in `backend/app/db/tables.py` and built by the migrations in `backend/app/migrations/`.
 
 ## Relationships
 
 ```mermaid
 erDiagram
-    users ||--o{ preference_lessons : "id = user_id"
-    trips ||--o| preference_lessons : "trip_id"
-    users ||--o{ trip_history : "id = user_id"
-    trips ||--o| trip_history : "trip_id"
+    users ||--o| accounts : "identity"
+    accounts ||--o{ account_preferred_modes : ""
+    users ||--o{ trips : "owns"
+    users ||--o{ preference_lessons : "learns"
+    cities ||--o{ rate_cards : "priced by"
+    rate_cards ||--o{ mode_rates : ""
+    cities ||--o{ transit_stations : ""
+    cities ||--o{ trips : ""
+    rate_cards ||--o{ trips : "figures used"
+    trips ||--|{ trip_modes : "routed"
+    trips ||--|{ trip_evaluations : "judged"
+    trips ||--o| trip_selections : "chosen"
+    trips ||--o| preference_lessons : "taught"
+    accounts ||--o{ ride_offers : "drives"
+    ride_offers ||--o{ ride_requests : ""
+    accounts ||--o{ ride_requests : "asks"
+    trips ||--o{ ride_requests : "for"
 ```
 
-These are logical only; no foreign keys are declared. `user_id` is either an account id (`usr_…`) or the subject of an
-anonymous token (`anon_…`), so preferences and history can exist without a user row.
+All relationships are enforced by foreign keys. Deleting a user removes everything they own; deleting a trip leaves a
+ride request in place with no trip.
 
-## Tables
+## Identity
 
-### `users`
+| Table | Contents |
+|---|---|
+| `users` | Anyone who owns data: `id`, `kind` (`account`, `anonymous`, `demo`), `created_at` |
+| `accounts` | Email or phone (unique, at least one), password hash, profile |
+| `account_preferred_modes` | One row per preferred mode, ordered |
 
-| Column | Type | Notes |
-|---|---|---|
-| id | text | primary key |
-| email, phone | text | each unique, one of them set |
-| password_hash, salt | text | PBKDF2-HMAC-SHA256 |
-| name, location, personality_tag | text | |
-| preferred_modes | text | JSON array |
-| avatar_url | text | data URL, optional |
-| created_at | datetime | UTC |
+An anonymous device gets a `users` row when it first saves a trip, not when its token is issued.
 
-### `preference_lessons`
+## Reference data
 
-At most one row per trip: `id`, `trip_id` (unique), `user_id` (indexed), `time`, `cost`, `carbon`. Weights are not stored;
-they are replayed from these rows. Databases from earlier versions may still hold an unused `user_preferences` table.
+| Table | Contents |
+|---|---|
+| `cities` | Centre, radius, currency, whether active |
+| `rate_cards` | A city's figures from a date, with their `source`: fuel, walking, cycling and sharing values |
+| `mode_rates` | Per card and mode: CO₂/km, fare/km (empty means fuel-derived), parking, waiting, eco score |
+| `transit_stations` | Bus and metro stop positions; `is_demo` rows count only in demo mode |
 
-### `trips`
+Seeded from `backend/app/seeds/reference.json` by `python -m app.manage seed`. Seeding only adds.
 
-`trip_id` (primary key), `data`: the whole `Trip` model as JSON.
+### Changing a figure
 
-### `trip_history`
+Rate cards are history: trips point at the card they were planned with. To change a value, give the city a newer card in
+`reference.json` and seed again:
 
-One row per confirmed trip: `trip_id` (primary key), `user_id` (indexed), `selected_mode`, `distance_km`, `carbon_g`,
-`cost_inr`, `carbon_saved_vs_car_g`, `cost_saved_vs_car_inr`, `cooperation_used`, `origin_name`, `destination_name`,
-`duration_min`, `route_geometry` (GeoJSON), `eco_score`, `created_at` (UTC).
+```json
+{"id": "coimbatore", "...": "...",
+ "rate_card": {"effective_from": "2027-04-01", "source": "Where the figures come from", "fuel_price_inr_per_l": 110.0}}
+```
 
-## Schema changes
+Unlisted fields come from `rate_card_defaults`. The newest card whose date has arrived applies to new trips. To add a
+city, add an entry to `cities` and seed.
 
-There is **no migration tool**. At startup, missing tables are created; existing tables are never altered.
+## Trips
 
-- Adding a table needs nothing else.
-- Changing a column in a database you must keep needs a hand-written SQL script. Introduce Alembic before the first
-  such change in production.
-- Changing the `Trip` model can make stored trips unreadable; give new fields defaults.
-- Databases created before 3.0.0 are not supported for trips; start with a new file.
-- Trips stored before verdicts were introduced cannot be read. Empty the `trips` table; accounts, preferences and history
-  are unaffected.
+| Table | Contents |
+|---|---|
+| `trips` | Owner, city, rate card, endpoints, departure, weights, weather, adjustment audit |
+| `trip_modes` | One row per mode: routed distance, time, cost, CO₂; legs and geometry as JSON |
+| `trip_evaluations` | One per scenario (`baseline`, `surge`): decision, recommended mode, full snapshot as JSON |
+| `trip_selections` | The choice and the figures in force, which make up history and impact |
+| `preference_lessons` | At most one per trip. Weights are not stored; they are replayed from these rows |
+
+## Ride sharing
+
+| Table | Contents |
+|---|---|
+| `ride_offers` | Driver, vehicle, endpoints, departure and window, seats, `open` or `cancelled` |
+| `ride_requests` | One per rider and offer: `pending`, `accepted`, `declined` or `cancelled` |
+
+Seats left are counted from accepted requests. Accepting locks the offer row on PostgreSQL.
+
+## Migrations
+
+```bash
+cd backend
+python -m app.manage setup        # migrate, then seed
+python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0002')"
+```
+
+After editing `tables.py`, generate a migration against an up-to-date database, review it, and run the tests: one fails
+if the migrations and the declared schema differ. Startup applies migrations itself unless `AUTO_MIGRATE` is off, which
+it is by default in production; the container runs `setup` before serving.
+
+Files from before this schema (`greenroute_preferences.db`) are not read or converted.
+
+## Housekeeping
+
+```bash
+python -m app.manage purge-anonymous --days 90    # idle anonymous devices and their trips
+```
+
+Nothing schedules this; run it from a cron job.
 
 ## Backup
 
-Stop the server and copy the database file, or use `sqlite3 greenroute_preferences.db ".backup backup.db"`.
+PostgreSQL: `pg_dump`, or your provider's snapshots. SQLite: `sqlite3 greenroute.db ".backup backup.db"`.
