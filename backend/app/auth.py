@@ -7,9 +7,10 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 
-from app import db, schemas
+from app import schemas
 from app.config import get_settings
 from app.core.models import Trip
+from app.db import trips, users
 from app.errors import ForbiddenError
 
 _bearer = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
@@ -41,19 +42,19 @@ def caller(token: str | None = Depends(_bearer)) -> str:
         user_id = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])["sub"]
     except (jwt.InvalidTokenError, KeyError):
         raise unauthorized() from None
-    if user_id.startswith(ANONYMOUS_PREFIX) or db.get_user(user_id):
+    if user_id.startswith(ANONYMOUS_PREFIX) or users.get_user(user_id):
         return user_id
     raise unauthorized()
 
 
 def current_user(user_id: str = Depends(caller)) -> schemas.User:
-    if user := db.get_user(user_id):
+    if user := users.get_user(user_id):
         return user
     raise unauthorized("Sign in to use this")
 
 
 def load_own_trip(trip_id: str, user_id: str) -> Trip:
-    trip = db.get_trip(trip_id)
+    trip = trips.get(trip_id)
     if trip.user_id != user_id:
         raise ForbiddenError("This trip belongs to someone else.")
     return trip

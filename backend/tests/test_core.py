@@ -1,19 +1,28 @@
 """Pins the numbers: scoring, switch gate, agent adjustments, factors, guardrails."""
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.core import guardrails
-from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, enrich, shared_car
+from app import seeds
+from app.core import guardrails, matching
+from app.core.adjust import apply_agent_adjustments, enrich, shared_car
 from app.core.agents.conditions import aqi_factor, exposure_units
 from app.core.coordinator import judge_baseline, judge_change, switch_verdict
-from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics, Score, Trip
+from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RateCard, RouteMetrics, Score
 from app.core.scoring import DEFAULT_WEIGHTS, score_modes
-from app.services import cooperation, llm
+from app.services import llm
 from app.services.llm import _fallback_negotiation
-from app.services.routing import km_between
 from app.services.voice import parse_heuristic
+
+
+def rate_card():
+    data = seeds.load("reference")["rate_card_defaults"]
+    return RateCard(id=1, city_id="coimbatore", **data)
+
+
+CARD = rate_card()
 
 
 def mode(name, minutes, rupees, grams, **extra):
@@ -59,9 +68,12 @@ def test_switch_needs_both_gates(alt_penalty, alt_minutes, expected):
 
 
 def test_factors():
-    assert COST_INR_PER_KM["car"] == 6.994
-    assert COST_INR_PER_KM["two_wheeler"] == 2.025
-    m = enrich(RouteMetrics(mode="car", distance_km=10, duration_min=20, source="google-live"))
+    assert CARD.cost_per_km("car") == 6.994
+    assert CARD.cost_per_km("two_wheeler") == 2.025
+    assert CARD.cost_per_km("bus") == 1.5  # a stated fare wins over the fuel price
+    dearer = CARD.model_copy(update={"fuel_price_inr_per_l": 204.24})
+    assert dearer.cost_per_km("car") == pytest.approx(2 * 6.994, abs=0.01)
+    m = enrich(RouteMetrics(mode="car", distance_km=10, duration_min=20, source="google-live"), CARD)
     assert (m.estimated_cost_inr, m.estimated_carbon_g, m.routing_source) == (69.94, 1582.0, "google-maps")
     assert m.duration_min == 24  # 20 min riding plus parking
 
@@ -81,18 +93,30 @@ def test_agent_adjustments_and_clamp():
 
 def test_shared_car_costs_less_but_takes_longer():
     car = mode("car", 20, 100, 1000)
-    shared = shared_car(car)
+    shared = shared_car(car, CARD)
     assert (shared.mode, shared.duration_min) == ("shared_car", 25)
     assert (shared.estimated_cost_inr, shared.estimated_carbon_g) == (85, 435)
     assert car.estimated_cost_inr == 100  # the solo car is untouched
 
 
-def test_relay_last_mile_runs_to_the_travellers_own_destination():
-    commuter = cooperation.COMMUTERS[2]  # ends at the Junction hub
-    origin, destination = (76.94, 11.02), (76.975, 11.018)
-    kind, hub, last_km = cooperation.match_type(origin, destination, commuter)
-    assert kind == "relay"
-    assert last_km == pytest.approx(km_between(cooperation.HUBS[hub], destination))
+NOON = datetime(2030, 1, 1, 12, tzinfo=UTC)
+HOME, WORK = (76.9558, 11.0168), (76.9958, 11.0168)  # about 4.4 km apart
+
+
+@pytest.mark.parametrize(("destination", "minutes_later", "expected"), [
+    (WORK, 0, "shared_ride"),
+    ((76.9780, 11.0168), 10, "shared_first_leg"),  # drops the rider most of the way
+    ((76.9660, 11.0168), 0, None),  # covers too little
+    (WORK, 45, None),  # outside the driver's window
+])
+def test_which_offers_fit_a_trip(destination, minutes_later, expected):
+    found = matching.fit(HOME, WORK, NOON, HOME, destination, NOON + timedelta(minutes=minutes_later), 30)
+    assert (found and found.kind) == expected
+
+
+def test_a_far_start_never_fits_and_a_repeating_offer_suits_any_time():
+    assert matching.fit(HOME, WORK, NOON, (76.99, 11.05), WORK, NOON, 30) is None
+    assert matching.fit(HOME, WORK, NOON, HOME, WORK, None, 30).score == 1.0
 
 
 MODES = {"car": mode("car", 20, 60, 800), "cycling": mode("cycling", 30, 1, 0)}
@@ -172,23 +196,6 @@ def test_model_explanations_quote_only_computed_figures(monkeypatch):
     assert "9999" not in str(answer) and "97" not in answer.confidence_note
     fake_model(monkeypatch, decision="SWITCH", reason="ok", summary="It saves {time_saved_min} minutes.")
     assert explain().provider == "deterministic-fallback"  # there is no time saving to quote
-
-
-def test_the_mediator_cannot_invent_a_price_or_a_location(monkeypatch):
-    candidate = asyncio.run(cooperation.find_cooperation(coimbatore_trip(), 8.5)).candidates[0]
-    fake_model(monkeypatch, user_position="a", commuter_position="b", deal_reached=True,
-               mediator_deal="Pay Rs9999 at 11.0168, 76.9558")
-    assert "9999" not in asyncio.run(llm.mediate(candidate, 8.5)).mediator_deal
-    fake_model(monkeypatch, user_position="a", commuter_position="b", deal_reached=True,
-               mediator_deal="You save {user_saving_inr} rupees.")
-    deal = asyncio.run(llm.mediate(candidate, 8.5)).mediator_deal
-    assert deal == f"You save {candidate.estimated_user_cost_saving_inr:g} rupees."
-
-
-def coimbatore_trip():
-    evaluation = judge_baseline(MODES, DEFAULT_WEIGHTS, "car")
-    return Trip(trip_id="t", user_id="u", origin=(76.9558, 11.0168), destination=(76.9725, 11.0183),
-                current_mode="car", weights_used=DEFAULT_WEIGHTS, raw_metrics=MODES, baseline=evaluation)
 
 
 def test_fallback_debate_explains_a_stay_that_overrules_the_top_score():

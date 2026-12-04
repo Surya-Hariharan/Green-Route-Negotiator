@@ -1,10 +1,21 @@
 """Request and response bodies."""
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
-from app.core.models import OBJECTION_CATEGORIES, Assessment, ModeMetrics, Score, UserPreference, Verdict
+from app.core.models import (
+    OBJECTION_CATEGORIES,
+    TRACKED_MODES,
+    Assessment,
+    City,
+    ModeMetrics,
+    Point,
+    Score,
+    UserPreference,
+    Verdict,
+)
 
 
 class BaselineRequest(BaseModel):
@@ -17,10 +28,24 @@ class BaselineRequest(BaseModel):
     custom_weights: dict[str, float] | None = None  # this call only, normalized server-side
     aqi: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     willing_to_carpool: bool = True
+    departs_at: AwareDatetime | None = None  # now, when not given
+
+
+class CityContext(BaseModel):
+    """Which city's figures were applied, and where they came from."""
+
+    id: str
+    name: str
+    currency: str
+    covers_trip: bool  # False: the origin is outside every known city and the default city's figures were used
+    rates_effective_from: str
+    rates_source: str
 
 
 class BaselineResponse(BaseModel):
     trip_id: str
+    city: CityContext
+    departs_at: datetime
     current_mode: str
     modes: list[ModeMetrics]
     raw_modes: list[ModeMetrics]
@@ -112,50 +137,103 @@ class ExplanationResponse(BaseModel):
     provider: str
 
 
-class CooperationCandidate(BaseModel):
-    commuter_id: str
-    commuter_name: str
-    commuter_mode: str
-    commuter_origin: list[float]
-    commuter_destination: list[float]
+Seats = Field(default=1, ge=1, le=6)
+
+
+class RideOfferRequest(BaseModel):
+    mode: Literal["car", "two_wheeler"]
+    origin_lon: float = Field(ge=-180, le=180)
+    origin_lat: float = Field(ge=-90, le=90)
+    origin_name: str = Field(min_length=1, max_length=300)
+    dest_lon: float = Field(ge=-180, le=180)
+    dest_lat: float = Field(ge=-90, le=90)
+    destination_name: str = Field(min_length=1, max_length=300)
+    departs_at: AwareDatetime
+    window_min: int = Field(default=30, ge=5, le=120)  # how far from departs_at the driver will go
+    seats: int = Seats
+
+
+class Contact(BaseModel):
+    email: str | None
+    phone: str | None
+
+
+class RequestState(BaseModel):
+    id: str
+    status: str
+
+
+class IncomingRequest(RequestState):
+    rider_name: str
+    created_at: datetime
+    contact: Contact | None  # only once accepted
+
+
+class OfferView(BaseModel):
+    id: str
+    mode: str
+    origin_name: str
+    destination_name: str
+    departs_at: datetime
+    window_min: int
+    seats: int
+    seats_left: int
+    status: str
+    requests: list[IncomingRequest]
+
+
+class OutgoingRequest(RequestState):
+    trip_id: str | None
+    driver_name: str
+    mode: str
+    origin_name: str
+    destination_name: str
+    departs_at: datetime
+    contact: Contact | None
+
+
+class RideRequestCreate(BaseModel):
+    offer_id: str = Field(min_length=1, max_length=36)
+    trip_id: str = Field(min_length=1, max_length=36)
+
+
+class RideDecision(BaseModel):
+    accept: bool
+
+
+class RideMatch(BaseModel):
+    offer_id: str
+    driver_name: str
+    driver_mode: str
+    departs_at: datetime
+    cooperation_type: str  # shared_ride | shared_first_leg
     compatibility_score: float
-    cooperation_type: str
-    meeting_point: list[float]
-    meeting_point_label: str
-    split_point: list[float] | None = None
-    split_point_label: str | None = None
-    relay_hub: list[float] | None = None
-    relay_hub_label: str | None = None
-    relay_last_mile_mode: str | None = None
-    relay_last_mile_distance_m: int | None = None
-    relay_last_mile_time_min: float | None = None
-    estimated_detour_min: float
-    estimated_walk_m: float
+    origin_name: str
+    destination_name: str
+    pickup: Point  # rounded
+    dropoff: Point  # rounded
+    pickup_gap_m: int
+    remaining_distance_m: int
+    seats_left: int
     estimated_user_cost_saving_inr: float
-    estimated_commuter_cost_saving_inr: float
+    estimated_driver_cost_saving_inr: float
     estimated_carbon_saved_g: float
-    vehicle_trips_prevented: int
-    cooperation_narrative: str
-
-
-class TravelerNegotiation(BaseModel):
-    user_position: str
-    commuter_position: str
-    mediator_deal: str
-    deal_reached: bool
+    request: RequestState | None
+    is_demo: bool
 
 
 class CooperationResponse(BaseModel):
-    candidates: list[CooperationCandidate]
-    negotiation: TravelerNegotiation | None = None
+    candidates: list[RideMatch]
+    can_request: bool
+    note: str
 
 
 class SignUpRequest(BaseModel):
     identifier: str = Field(min_length=3, max_length=200)
     password: str = Field(min_length=8, max_length=72)
     name: str = Field(min_length=1, max_length=100)
-    location: str = Field(default="Chennai, TN", max_length=200)
-    personality_tag: str = Field(default="Eco-Smart Daily Commuter", max_length=100)
+    location: str = Field(default="", max_length=200)
+    personality_tag: str = Field(default="", max_length=100)
 
 
 class LoginRequest(BaseModel):
@@ -167,7 +245,7 @@ class UpdateProfileRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
     location: str | None = Field(default=None, max_length=200)
     personality_tag: str | None = Field(default=None, max_length=100)
-    preferred_modes: list[str] | None = Field(default=None, max_length=10)
+    preferred_modes: list[Literal[TRACKED_MODES]] | None = Field(default=None, max_length=10)
     avatar_base64: str | None = Field(default=None, max_length=400_000)
 
 
@@ -258,6 +336,22 @@ class Place(BaseModel):
     label: str
     lon: float
     lat: float
+
+
+class DemoTrip(BaseModel):
+    origin: Place
+    destination: Place
+
+
+class Meta(BaseModel):
+    """What a client needs to know about this deployment."""
+
+    demo_mode: bool
+    cities: list[City]
+    default_city: str
+    demo_trip: DemoTrip | None
+    voice_input: bool
+    server_speech: bool
 
 
 class VoiceInterpretResponse(BaseModel):

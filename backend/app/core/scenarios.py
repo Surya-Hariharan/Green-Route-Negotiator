@@ -1,7 +1,7 @@
 """The figures of a scenario: what traffic does to the routes, then the agents' adjustments."""
 
 from app.core.adjust import apply_agent_adjustments, shared_car
-from app.core.models import ModeMetrics
+from app.core.models import ModeMetrics, RateCard
 from app.core.options import scale_ride, segments, total_minutes
 from app.errors import DecisionFailureError
 
@@ -28,10 +28,10 @@ def surged(raw: dict[str, ModeMetrics]) -> dict[str, ModeMetrics]:
 
 
 def figures(
-    raw: dict[str, ModeMetrics], weather: dict | None, shared_ride: bool
+    raw: dict[str, ModeMetrics], weather: dict | None, card: RateCard, shared_ride: bool
 ) -> tuple[dict[str, ModeMetrics], dict]:
-    """Adjusted metrics and their audit trail, plus the shared car when a commuter matched."""
+    """Adjusted metrics and their audit trail, plus the shared car when a driver matched."""
     adjusted, audit = apply_agent_adjustments(raw, weather)
     if shared_ride and (car := adjusted.get("car")) and car.usable:
-        adjusted["shared_car"] = shared_car(car)
+        adjusted["shared_car"] = shared_car(car, card)
     return adjusted, audit

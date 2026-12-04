@@ -15,9 +15,11 @@ const typescript = {
   files: [PASCAL, CAMEL, /^main\.tsx$/, /^vite-env\.d\.ts$/, /^[a-z][a-z0-9-]*\.css$/],
 };
 const python = { dir: /^[a-z][a-z0-9_]*$/, files: [/^(__init__|[a-z][a-z0-9_]*)\.py$/] };
+// Application code also carries its seed data and the Alembic template.
+const application = { ...python, files: [...python.files, /^[a-z][a-z0-9_]*\.json$/, /^script\.py\.mako$/] };
 
 const RULES = {
-  'backend/app': python,
+  'backend/app': application,
   'backend/tests': python,
   'frontend/src': typescript,
   'mobile/src': typescript,

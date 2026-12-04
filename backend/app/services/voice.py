@@ -7,10 +7,10 @@ import uuid
 
 from app import schemas
 from app.config import get_settings
-from app.core.models import PRESETS, Point, Trip, mode_name
+from app.core.models import PRESETS, Trip, mode_name
 from app.errors import ClipNotFoundError, DecisionFailureError, GreenRouteError, LLMFailureError
-from app.services import llm
-from app.services.external import http, synthesize
+from app.services import geocoding, llm
+from app.services.external import synthesize
 
 logger = logging.getLogger(__name__)
 
@@ -94,56 +94,6 @@ async def _parse_intent(transcript: str) -> tuple[dict, str]:
     }, "groq"
 
 
-async def _google_geocode(params: dict) -> list[schemas.Place]:
-    key = get_settings().google_maps_api_key
-    if not key:
-        raise LookupError("no Google key")
-    response = await http().get("https://maps.googleapis.com/maps/api/geocode/json",
-                                params={**params, "key": key}, timeout=8.0)
-    payload = response.raise_for_status().json()
-    if payload.get("status") not in ("OK", "ZERO_RESULTS"):
-        raise LookupError(f"Google geocoding returned {payload.get('status')}")
-    return [schemas.Place(label=r["formatted_address"], lon=r["geometry"]["location"]["lng"],
-                          lat=r["geometry"]["location"]["lat"]) for r in payload["results"][:1]]
-
-
-async def _nominatim(path: str, params: dict) -> list[schemas.Place]:
-    response = await http().get(
-        f"https://nominatim.openstreetmap.org/{path}", params={**params, "format": "json"},
-        headers={"User-Agent": "GreenRouteNegotiator/1.0", "Accept-Language": "en"}, timeout=8.0,
-    )
-    payload = response.raise_for_status().json()
-    items = payload if isinstance(payload, list) else [payload]
-    return [schemas.Place(label=i["display_name"], lon=i["lon"], lat=i["lat"]) for i in items[:1] if "lat" in i]
-
-
-async def _lookup(google: dict, nominatim: tuple[str, dict]) -> schemas.Place | None:
-    """Google first, OpenStreetMap if Google is unavailable. None means no match."""
-    for attempt in (lambda: _google_geocode(google), lambda: _nominatim(*nominatim)):
-        try:
-            return next(iter(await attempt()), None)
-        except Exception as exc:
-            logger.info("geocoder unavailable: %s", type(exc).__name__)
-    return None
-
-
-async def geocode(query: str, near: Point | None) -> schemas.Place | None:
-    google: dict = {"address": query}
-    osm: dict = {"q": query, "limit": 1}
-    if near:  # bias toward the user's own region
-        lon, lat = near
-        google["bounds"] = f"{lat - 0.5},{lon - 0.5}|{lat + 0.5},{lon + 0.5}"
-        osm.update(viewbox=f"{lon - 0.5},{lat + 0.5},{lon + 0.5},{lat - 0.5}", bounded=0)
-    return await _lookup(google, ("search", osm))
-
-
-async def reverse_geocode(point: Point) -> schemas.Place:
-    lon, lat = point
-    place = await _lookup({"latlng": f"{lat},{lon}"}, ("reverse", {"lon": lon, "lat": lat, "zoom": 16}))
-    label = place.label if place else "Your current location"
-    return schemas.Place(label=label, lon=lon, lat=lat)  # keep the exact GPS fix
-
-
 async def interpret(body: schemas.VoiceInterpretRequest) -> schemas.VoiceInterpretResponse:
     device = None
     if body.device_lon is not None and body.device_lat is not None:
@@ -155,10 +105,10 @@ async def interpret(body: schemas.VoiceInterpretRequest) -> schemas.VoiceInterpr
         clarification = "That didn't sound like a trip. Try saying where you want to go."
     else:
         if intent["origin_query"]:  # a spoken start overrides GPS
-            origin = await geocode(intent["origin_query"], device)
+            origin = await geocoding.geocode(intent["origin_query"], device)
         if origin is None and device:
-            origin = await reverse_geocode(device)
-        destination = await geocode(query, device) if query else None
+            origin = await geocoding.reverse(device)
+        destination = await geocoding.geocode(query, device) if query else None
         if destination is None:
             clarification = (f'I couldn\'t find a place called "{query}". Try saying it again.' if query
                              else 'I didn\'t catch where you want to go. Try "take me to Anna Nagar".')

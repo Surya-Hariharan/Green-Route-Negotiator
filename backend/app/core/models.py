@@ -1,5 +1,6 @@
 """Core data types. They double as API response models."""
 
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -25,6 +26,50 @@ def mode_name(mode: str | None) -> str:
 
 def sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
+
+
+class ModeRate(BaseModel):
+    co2_g_per_km: float
+    cost_inr_per_km: float | None = None  # None: the mode burns fuel and the card's fuel price applies
+    park_min: float = 0.0
+    wait_min: float = 0.0
+    eco_score: float
+
+
+class RateCard(BaseModel):
+    """A city's real-world figures from a given date. Stored as reference data, never written into code."""
+
+    id: int
+    city_id: str
+    effective_from: date
+    source: str
+    fuel_price_inr_per_l: float
+    fuel_co2_g_per_l: float
+    walk_kmh: float
+    walk_detour: float  # streets are longer than the straight line
+    unknown_stop_walk_km: float
+    cycling_kmh: float
+    share_pickup_min: float
+    share_fare_saving_inr_per_km: float
+    share_co2_saving_g_per_km: float
+    share_driver_saving_inr_per_km: float
+    modes: dict[str, ModeRate]
+
+    def cost_per_km(self, mode: str) -> float:
+        rate = self.modes[mode]
+        if rate.cost_inr_per_km is not None:
+            return rate.cost_inr_per_km
+        # mileage implied by the carbon factor
+        return round(self.fuel_price_inr_per_l / (self.fuel_co2_g_per_l / rate.co2_g_per_km), 3)
+
+
+class City(BaseModel):
+    id: str
+    name: str
+    country_code: str
+    currency: str
+    center: Point
+    radius_km: float
 
 
 class Leg(BaseModel):
@@ -139,6 +184,9 @@ class UserPreference(BaseModel):
 class Trip(BaseModel):
     trip_id: str
     user_id: str
+    city_id: str = ""
+    rate_card_id: int = 0
+    departs_at: datetime | None = None
     origin: Point
     destination: Point
     current_mode: str
@@ -149,7 +197,7 @@ class Trip(BaseModel):
     adjustments: dict = Field(default_factory=dict)
     aqi: float | None = None
     weather: dict | None = None
-    shared_ride: bool = False  # a commuter matched, so the shared car is an option
+    shared_ride: bool = False  # an offered ride covers the journey, so the shared car is an option
     selected_mode: str | None = None
 
     @property

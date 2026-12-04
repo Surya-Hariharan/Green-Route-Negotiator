@@ -11,14 +11,14 @@ from app.core.agents.conditions import aqi_factor
 from app.core.models import AGENT_ROLES, Conditions, Evaluation, sentence
 from app.core.models import mode_name as label
 from app.errors import LLMFailureError
-from app.schemas import AgentArgument, CoordinatorNarration, ExplanationResponse, Transcript, TravelerNegotiation
+from app.schemas import AgentArgument, CoordinatorNarration, ExplanationResponse, Transcript
 
 logger = logging.getLogger(__name__)
 
 # Fail fast: the deterministic fallback must arrive before clients give up (25s on mobile).
 _CALL_TIMEOUT_S = 8.0
 _PANEL_TIMEOUT_S = 15.0
-TRAFFIC_DISCLOSURE = "Traffic in this demo is simulated: road riding times are scaled, not sensed live."
+TRAFFIC_DISCLOSURE = "This surge is simulated: road riding times are scaled, not sensed live."
 _TWO_WHEELER_LIMITATION = "Two-wheeler figures are estimates, not a dedicated motorcycle model."
 _FIGURE = {"speed": ("duration_min", "min"), "cost": ("estimated_cost_inr", "INR"),
            "carbon": ("estimated_carbon_g", "g CO2")}
@@ -313,39 +313,3 @@ async def negotiate(modes: dict, evaluation: Evaluation, context: Conditions) ->
         return _fallback_negotiation(modes, evaluation, context)
 
 
-# --- traveller-to-traveller mediation ----------------------------------------------------------
-
-_MEDIATOR_SYSTEM = f"""You mediate a rideshare between two travellers. Propose a short, fair deal that respects \
-both. {_PLACEHOLDER_RULE}"""
-
-
-async def mediate(candidate, departure_hour: float) -> TravelerNegotiation:
-    string = {"type": "string"}
-    values = {"walk_m": candidate.estimated_walk_m, "user_saving_inr": candidate.estimated_user_cost_saving_inr,
-              "commuter_saving_inr": candidate.estimated_commuter_cost_saving_inr}
-    try:
-        args = await call_tool(
-            get_settings().groq_model_negotiation, _MEDIATOR_SYSTEM,
-            f"Traveller A departs at hour {departure_hour:g}. Traveller B is {candidate.commuter_name} "
-            f"({candidate.commuter_mode}). Cooperation: {candidate.cooperation_type}. "
-            f"Meeting point: {candidate.meeting_point_label}.\n"
-            f"Placeholders and their values: { {f'{{{k}}}': v for k, v in values.items()} }",
-            "submit_deal", _object(user_position=string, commuter_position=string, mediator_deal=string,
-                                   deal_reached={"type": "boolean"}), 0.4,
-        )
-        texts = {k: guardrails.render(args.get(k), values)
-                 for k in ("user_position", "commuter_position", "mediator_deal")}
-        return TravelerNegotiation(**texts, deal_reached=args.get("deal_reached"))
-    except (LLMFailureError, ValueError, TypeError, AttributeError) as exc:
-        logger.info("mediation falling back: %s", exc)
-    deal = {
-        "shared_ride": f"Full journey shared. Meet at {candidate.meeting_point_label}.",
-        "shared_first_leg": f"Share the ride to {candidate.split_point_label}, then split.",
-        "relay": f"Share the ride to {candidate.relay_hub_label}, then continue by "
-                 f"{candidate.relay_last_mile_mode}.",
-    }[candidate.cooperation_type]
-    return TravelerNegotiation(
-        user_position="I am looking for a ride to my destination.",
-        commuter_position=f"I can offer a {candidate.cooperation_type.replace('_', ' ')} if it fits my route.",
-        mediator_deal=f"Deal reached: {deal} Both save costs and reduce emissions.", deal_reached=True,
-    )

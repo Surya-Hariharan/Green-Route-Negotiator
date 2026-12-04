@@ -1,0 +1,28 @@
+{
+  "rate_card_defaults": {
+    "effective_from": "2026-01-01",
+    "source": "Initial national estimates carried over from earlier versions; not verified per city. Carbon: car CAFE-II with ICCT real-world gap, two-wheeler ICCT FY20-21, bus ICCT 2024 well-to-wheel at 40 passengers, metro electrified-rail proxy. Fuel price, fares, parking, waiting and walking values are assumptions. Verify before launch.",
+    "fuel_price_inr_per_l": 102.12,
+    "fuel_co2_g_per_l": 2310.0,
+    "walk_kmh": 4.8,
+    "walk_detour": 1.3,
+    "unknown_stop_walk_km": 0.4,
+    "cycling_kmh": 15.0,
+    "share_pickup_min": 5.0,
+    "share_fare_saving_inr_per_km": 3.0,
+    "share_co2_saving_g_per_km": 113.0,
+    "share_driver_saving_inr_per_km": 2.0,
+    "modes": {
+      "car": {"co2_g_per_km": 158.2, "park_min": 4.0, "eco_score": 55},
+      "two_wheeler": {"co2_g_per_km": 45.8, "park_min": 1.5, "eco_score": 80},
+      "cycling": {"co2_g_per_km": 0.0, "cost_inr_per_km": 0.0, "park_min": 0.5, "eco_score": 100},
+      "bus": {"co2_g_per_km": 25.0, "cost_inr_per_km": 1.5, "wait_min": 7.0, "eco_score": 90},
+      "metro": {"co2_g_per_km": 15.0, "cost_inr_per_km": 2.5, "wait_min": 5.0, "eco_score": 95},
+      "shared_car": {"co2_g_per_km": 158.2, "eco_score": 75}
+    }
+  },
+  "cities": [
+    {"id": "coimbatore", "name": "Coimbatore", "country_code": "IN", "currency": "INR", "center_lat": 11.0168, "center_lon": 76.9558, "radius_km": 30},
+    {"id": "chennai", "name": "Chennai", "country_code": "IN", "currency": "INR", "center_lat": 13.0827, "center_lon": 80.2707, "radius_km": 45}
+  ]
+}

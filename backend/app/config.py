@@ -18,7 +18,12 @@ class Settings:
     environment: str
     log_level: str
     cors_allow_origins: list[str]
-    db_path: str
+    database_url: str
+    database_pool_size: int
+    auto_migrate: bool
+    demo_mode: bool
+    default_city: str
+    geocoder_user_agent: str
     jwt_secret: str
     jwt_ttl_seconds: int
     rate_limit_auth_per_min: int
@@ -34,22 +39,47 @@ class Settings:
     elevenlabs_model: str
     elevenlabs_stt_model: str
     elevenlabs_timeout_s: float
-    default_origin: tuple[float, float]
-    default_destination: tuple[float, float]
+
+    @property
+    def production(self) -> bool:
+        return self.environment == "production"
+
+    def problems(self) -> list[str]:
+        """What makes this configuration unfit for production."""
+        if not self.production:
+            return []
+        checks = (
+            (len(os.getenv("JWT_SECRET", "")) < 32, "JWT_SECRET must be set to 32 or more characters"),
+            (not self.database_url.startswith("postgresql"), "DATABASE_URL must point to PostgreSQL"),
+            (self.demo_mode, "DEMO_MODE must be off"),
+            (not self.google_maps_api_key, "GOOGLE_MAPS_API_KEY is required for routing"),
+            ("*" in self.cors_allow_origins, "CORS_ALLOW_ORIGINS must not contain *"),
+        )
+        return [message for failed, message in checks if failed]
 
 
 def _env(name: str, default: str = "") -> str:
     return os.getenv(name) or default
 
 
-def _point(prefix: str, lon: str, lat: str) -> tuple[float, float]:
-    return float(_env(f"{prefix}_LON", lon)), float(_env(f"{prefix}_LAT", lat))
+def _flag(name: str, default: bool) -> bool:
+    raw = _env(name).strip().lower()
+    return default if not raw else raw in ("1", "true", "yes", "on")
+
+
+def _database_url() -> str:
+    """Hosted providers hand out postgres:// URLs; SQLAlchemy needs the driver named."""
+    url = _env("DATABASE_URL") or f"sqlite:///{(BACKEND_DIR / 'greenroute.db').as_posix()}"
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     load_dotenv(BACKEND_DIR / ".env")
-    db_path = Path(_env("SQLITE_DB_PATH") or _env("PREFERENCE_DB_PATH", "greenroute_preferences.db"))
+    environment = _env("GREENROUTE_ENV", "development").strip().lower()
     secret = _env("JWT_SECRET")
     if len(secret) < 32:
         logging.getLogger(__name__).warning(
@@ -58,10 +88,15 @@ def get_settings() -> Settings:
         secret = secrets.token_hex(32)
     model = "openai/gpt-oss-20b"  # must support forced tool calling
     return Settings(
-        environment=_env("GREENROUTE_ENV", "development"),
+        environment=environment,
         log_level=_env("LOG_LEVEL", "INFO"),
         cors_allow_origins=[o.strip() for o in _env("CORS_ALLOW_ORIGINS", DEFAULT_CORS).split(",") if o.strip()],
-        db_path=str(db_path if db_path.is_absolute() else BACKEND_DIR / db_path),
+        database_url=_database_url(),
+        database_pool_size=int(_env("DATABASE_POOL_SIZE", "5")),
+        auto_migrate=_flag("AUTO_MIGRATE", environment != "production"),
+        demo_mode=_flag("DEMO_MODE", False),
+        default_city=_env("DEFAULT_CITY", "coimbatore"),
+        geocoder_user_agent=_env("GEOCODER_USER_AGENT", "GreenRouteNegotiator/3.0"),
         jwt_secret=secret,
         jwt_ttl_seconds=int(_env("JWT_TTL_SECONDS", str(7 * 24 * 3600))),
         rate_limit_auth_per_min=int(_env("RATE_LIMIT_AUTH_PER_MIN", "10")),
@@ -77,6 +112,4 @@ def get_settings() -> Settings:
         elevenlabs_model=_env("ELEVENLABS_MODEL") or _env("ELEVENLABS_MODEL_ID", "eleven_turbo_v2_5"),
         elevenlabs_stt_model=_env("ELEVENLABS_STT_MODEL_ID", "scribe_v1"),
         elevenlabs_timeout_s=float(_env("ELEVENLABS_REQUEST_TIMEOUT_S", "20")),
-        default_origin=_point("DEFAULT_ORIGIN", "76.9605", "10.9955"),
-        default_destination=_point("DEFAULT_DEST", "76.9735", "11.0070"),
     )

@@ -29,6 +29,18 @@ class TripNotFoundError(GreenRouteError):
     status = 404
 
 
+class RideNotFoundError(GreenRouteError):
+    status = 404
+
+
+class ConflictError(GreenRouteError):
+    status = 409
+
+
+class ReferenceDataError(GreenRouteError):
+    status = 503
+
+
 class ClipNotFoundError(GreenRouteError):
     status = 404
 

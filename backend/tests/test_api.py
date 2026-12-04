@@ -210,7 +210,7 @@ def test_shared_car_is_a_separate_option_that_leaves_the_car_alone(client):
     assert "shared_car" not in modes_of(baseline(client, CHENNAI).json()["modes"])  # nobody to share with
 
 
-def test_history_records_the_figures_in_force_and_counts_only_real_sharing(client):
+def test_history_records_the_figures_in_force(client):
     _, headers = signup(client)
     data = baseline(client, COIMBATORE, headers=headers).json()
     trip = f"/api/v1/trips/{data['trip_id']}"
@@ -225,7 +225,8 @@ def test_history_records_the_figures_in_force_and_counts_only_real_sharing(clien
     assert (solo["duration_min"], solo["carbon_g"]) == (car["duration_min"], car["estimated_carbon_g"])
     assert solo["cooperation_used"] is False and solo["carbon_saved_vs_car_g"] == 0
     [shared] = pick("shared_car")
-    assert shared["cooperation_used"] is True and shared["carbon_saved_vs_car_g"] > 0
+    assert shared["carbon_saved_vs_car_g"] > 0
+    assert shared["cooperation_used"] is False  # choosing it is not the same as a driver accepting
 
 
 def test_each_trip_teaches_once_and_changing_your_mind_replaces_it(client):

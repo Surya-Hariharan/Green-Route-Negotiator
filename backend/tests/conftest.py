@@ -7,14 +7,14 @@ import tempfile
 import httpx
 import pytest
 
+# TEST_DATABASE_URL points the suite at PostgreSQL; the default is a throwaway SQLite file.
+_SQLITE = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "test.db").replace(os.sep, "/")
 os.environ.update(
-    SQLITE_DB_PATH=os.path.join(tempfile.mkdtemp(), "test.db"),
+    DATABASE_URL=os.environ.get("TEST_DATABASE_URL") or _SQLITE,
+    DEMO_MODE="1", DEFAULT_CITY="coimbatore", GREENROUTE_ENV="development", AUTO_MIGRATE="1",
     GOOGLE_MAPS_API_KEY="fake-key", WEATHERSTACK_API_KEY="fake-weather", JWT_SECRET="t" * 40,
     GROQ_API_KEY="", ELEVENLABS_API_KEY="", RATE_LIMIT_AUTH_PER_MIN="0", RATE_LIMIT_PROVIDER_PER_MIN="0",
 )
-for name, value in (("ORIGIN_LON", "76.9605"), ("ORIGIN_LAT", "10.9955"),
-                    ("DEST_LON", "76.9735"), ("DEST_LAT", "11.0070")):
-    os.environ[f"DEFAULT_{name}"] = value
 
 CHENNAI = {"origin_lon": 80.23, "origin_lat": 13.038, "dest_lon": 80.248, "dest_lat": 13.047}
 COIMBATORE = {"origin_lon": 76.9558, "origin_lat": 11.0168, "dest_lon": 76.9725, "dest_lat": 11.0183}
@@ -38,6 +38,7 @@ def encode_polyline(points) -> str:
 class World:
     raining = False
     routing_down = False
+    places: list = []
 
 
 @pytest.fixture
@@ -58,6 +59,8 @@ def world(monkeypatch):
             return httpx.Response(200, json={"current": {
                 "temperature": 29, "precip": 2 if state.raining else 0,
                 "weather_descriptions": ["Light Rain" if state.raining else "Sunny"]}})
+        if request.url.host == "nominatim.openstreetmap.org" and state.places:
+            return httpx.Response(200, json=state.places)
         return httpx.Response(503)
 
     real_send = httpx.AsyncClient.send
@@ -71,6 +74,22 @@ def world(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "send", send)
     return state
+
+
+@pytest.fixture
+def configure(monkeypatch):
+    """Re-reads the settings with some environment variables changed, and restores them afterwards."""
+    from app.config import get_settings
+
+    def apply(**env):
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        get_settings.cache_clear()
+        return get_settings()
+
+    yield apply
+    monkeypatch.undo()
+    get_settings.cache_clear()
 
 
 @pytest.fixture

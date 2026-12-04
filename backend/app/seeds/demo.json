@@ -1,0 +1,24 @@
+{
+  "notice": "Invented data for demonstrations. Loaded only when DEMO_MODE is on.",
+  "trip": {
+    "origin": {"label": "Tidel Park, Coimbatore", "lat": 10.9955, "lon": 76.9605},
+    "destination": {"label": "PSG Tech, Coimbatore", "lat": 11.007, "lon": 76.9735},
+    "tolerance_deg": 0.0015,
+    "fallback_routes": {
+      "car": {"distance_km": 2.31, "duration_min": 5.8},
+      "two_wheeler": {"distance_km": 2.28, "duration_min": 6.6},
+      "cycling": {"distance_km": 2.05, "duration_min": 10.9}
+    }
+  },
+  "stations": {
+    "chennai": {
+      "metro": [[80.235, 13.040], [80.245, 13.048], [80.225, 13.020], [80.240, 13.055], [80.250, 13.030], [80.220, 13.045]],
+      "bus": [[80.230, 13.038], [80.248, 13.045], [80.222, 13.022], [80.238, 13.058], [80.255, 13.032], [80.225, 13.042]]
+    }
+  },
+  "drivers": [
+    {"id": "demo_driver_1", "name": "Priya (demo)", "mode": "car", "seats": 3, "origin": ["Railway Colony", 76.9610, 10.9958], "destination": ["Peelamedu", 76.9738, 11.0068]},
+    {"id": "demo_driver_2", "name": "Raj (demo)", "mode": "two_wheeler", "seats": 1, "origin": ["Town Hall", 76.9620, 11.0005], "destination": ["Race Course", 76.9730, 11.0072]},
+    {"id": "demo_driver_3", "name": "Anita (demo)", "mode": "car", "seats": 2, "origin": ["Gandhipuram", 76.9558, 11.0168], "destination": ["Peelamedu", 76.9725, 11.0183]}
+  ]
+}
