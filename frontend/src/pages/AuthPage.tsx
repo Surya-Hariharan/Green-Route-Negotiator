@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
-import { api } from '@/api/client';
+import { api, socialSignInUrl } from '@/api/client';
 import { useAuth } from '@/auth/useAuth';
 import { SelectDropdown } from '@/components/SelectDropdown';
+import { useMeta } from '@/hooks/useMeta';
 import { PHONE_CODES } from '@/lib/phone';
 
 function Field({ label, ...input }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
@@ -34,19 +35,19 @@ const GitHubIcon = () => (
   </svg>
 );
 
-const AppleIcon = () => (
-  <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 fill-current" aria-hidden="true">
-    <path d="M16.37 12.7c-.02-2.12 1.73-3.14 1.81-3.19-.99-1.45-2.53-1.65-3.07-1.67-1.3-.13-2.55.77-3.21.77-.66 0-1.68-.75-2.76-.73-1.42.02-2.73.83-3.46 2.1-1.48 2.56-.38 6.35 1.06 8.43.7 1.02 1.54 2.16 2.64 2.12 1.06-.04 1.46-.69 2.74-.69 1.28 0 1.64.69 2.76.67 1.14-.02 1.86-1.03 2.56-2.06.81-1.18 1.14-2.33 1.16-2.39-.03-.01-2.21-.85-2.23-3.36zM14.25 6.45c.58-.71.97-1.7.87-2.69-.84.03-1.85.56-2.45 1.27-.54.62-1.01 1.63-.88 2.59.93.07 1.88-.47 2.46-1.17z" />
-  </svg>
-);
-
 const PROVIDERS = [
   { id: 'google', label: 'Google', Icon: GoogleIcon },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon },
-  { id: 'apple', label: 'Apple', Icon: AppleIcon },
-] as const;
+];
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
+const SOCIAL_ERRORS: Record<string, string> = {
+  cancelled: 'Sign-in was cancelled.',
+  expired: 'That sign-in expired. Try again.',
+  unavailable: 'That sign-in option is not set up on this server.',
+  unverified_email: 'That account has no verified email address, so it cannot be used to sign in.',
+  email_taken: 'An account with this email already exists. Sign in with your password.',
+  failed: 'The provider could not complete the sign-in. Try again.',
+};
 
 function AuthPage({ signingUp }: { signingUp: boolean }) {
   const { signIn } = useAuth();
@@ -64,15 +65,24 @@ function AuthPage({ signingUp }: { signingUp: boolean }) {
   const [reveal, setReveal] = useState(false);
   const [revealConfirm, setRevealConfirm] = useState(false);
   const [validationError, setValidationError] = useState<string>();
-  const [socialNote, setSocialNote] = useState<string>();
+  const offered = useMeta().data?.sign_in_providers ?? [];
+  const providers = PROVIDERS.filter(({ id }) => offered.includes(id));
+  const [socialFailure, setSocialFailure] = useState<string>();
+  const socialError = searchParams.get('social_error');
+  const socialNote = socialFailure ?? (socialError ? (SOCIAL_ERRORS[socialError] ?? SOCIAL_ERRORS.failed) : undefined);
 
+  // Back from the provider: the server left a cookie to trade for the token.
+  const returned = searchParams.get('social') === 'done';
+  const collected = useRef(false);
   useEffect(() => {
-    const callbackToken = searchParams.get('token');
-    if (!callbackToken) return;
-    void signIn(callbackToken)
+    if (!returned || collected.current) return;
+    collected.current = true; // the cookie works once
+    void api
+      .socialSession()
+      .then((result) => signIn(result.access_token))
       .then(() => navigate('/profile', { replace: true }))
-      .catch((err: Error) => setSocialNote(err.message));
-  }, [searchParams, signIn, navigate]);
+      .catch((error: Error) => setSocialFailure(error.message));
+  }, [returned, signIn, navigate]);
 
   const bind = (key: keyof typeof form) => ({
     value: form[key],
@@ -100,23 +110,6 @@ function AuthPage({ signingUp }: { signingUp: boolean }) {
     onSuccess: () => navigate('/profile'),
   });
 
-  const handleSocialLogin = async (providerId: string, providerLabel: string) => {
-    setSocialNote(undefined);
-    const url = `${API_BASE}/auth/oauth/${providerId}`;
-    try {
-      const res = await fetch(url, { method: 'HEAD' });
-      if (res.ok || res.status === 302 || res.status === 307) {
-        window.location.href = url;
-        return;
-      }
-    } catch {
-      // fall through to clear configuration notice
-    }
-    setSocialNote(
-      `${providerLabel} sign-in requires backend OAuth configuration (/api/v1/auth/oauth/${providerId} is not configured on this server yet).`,
-    );
-  };
-
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (signingUp && form.password !== form.confirmPassword) {
@@ -141,26 +134,28 @@ function AuthPage({ signingUp }: { signingUp: boolean }) {
           </p>
         </div>
 
-        {/* Social Sign-In */}
-        <div className="grid grid-cols-3 gap-2">
-          {PROVIDERS.map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => void handleSocialLogin(id, label)}
-              className="surface-input flex h-9.5 cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3 text-xs font-semibold text-white transition-colors hover:border-[#8EE074]/50 hover:bg-white/12"
-            >
-              <Icon />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
+        {providers.length > 0 && (
+          <>
+            <div className="flex gap-2">
+              {providers.map(({ id, label, Icon }) => (
+                <a
+                  key={id}
+                  href={socialSignInUrl(id)}
+                  className="surface-input flex h-9.5 flex-1 items-center justify-center gap-2 rounded-[10px] px-3 text-xs font-semibold text-white transition-colors hover:border-[#8EE074]/50 hover:bg-white/12"
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </a>
+              ))}
+            </div>
 
-        <div className="my-3.5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-white/45">
-          <span className="h-px flex-1 bg-white/12" />
-          <span>or continue with</span>
-          <span className="h-px flex-1 bg-white/12" />
-        </div>
+            <div className="my-3.5 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-white/45">
+              <span className="h-px flex-1 bg-white/12" />
+              <span>or continue with</span>
+              <span className="h-px flex-1 bg-white/12" />
+            </div>
+          </>
+        )}
 
         {alertMessage && (
           <p role="alert" className="mb-3 rounded-[10px] border border-amber-500/30 bg-amber-500/15 p-2.5 text-center text-xs text-amber-200">

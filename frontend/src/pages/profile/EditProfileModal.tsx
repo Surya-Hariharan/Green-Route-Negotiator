@@ -25,11 +25,15 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
   const [fallbackFirst = '', ...rest] = user.name.trim().split(/\s+/);
   const fallbackLast = rest.join(' ');
 
+  const initialCode = user.phone_code || '+91';
+  const initialPhone = stripPhoneCode(user.phone, initialCode);
+  const signsInByPhone = !user.email;
+
   const [form, setForm] = useState({
     first_name: user.first_name || fallbackFirst,
     last_name: user.last_name || fallbackLast,
-    phone_code: user.phone_code || '+91',
-    phone: stripPhoneCode(user.phone, user.phone_code || '+91'),
+    phone_code: initialCode,
+    phone: initialPhone,
     location: user.location,
     personality_tag: user.personality_tag,
   });
@@ -45,19 +49,17 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
         className="relative flex w-full max-w-lg flex-col gap-3.5 rounded-[20px] border border-white/20 bg-[#0c140c]/95 p-5 shadow-2xl sm:p-6"
         onSubmit={(e) => {
           e.preventDefault();
+          // Sent only when edited, so saving other details never rewrites the stored number. '' removes it.
+          const edited = form.phone !== initialPhone || form.phone_code !== initialCode;
           const trimmedPhone = form.phone.trim();
-          const normalizedPhone = trimmedPhone
-            ? trimmedPhone.startsWith('+')
-              ? trimmedPhone
-              : `${form.phone_code}${trimmedPhone}`
-            : undefined;
+          const phone = !trimmedPhone || trimmedPhone.startsWith('+') ? trimmedPhone : `${form.phone_code}${trimmedPhone}`;
           save.mutate(
             {
               first_name: form.first_name.trim(),
               last_name: form.last_name.trim(),
               name: fullName,
               phone_code: form.phone_code,
-              ...(normalizedPhone !== undefined ? { phone: normalizedPhone } : {}),
+              ...(edited ? { phone } : {}),
               location: form.location,
               personality_tag: form.personality_tag,
               preferred_modes: modes.length ? modes : ['car', 'two_wheeler', 'cycling'],
@@ -104,7 +106,7 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
               <SelectDropdown
                 ariaLabel="Country phone code"
                 value={form.phone_code}
-                onChange={(phone_code) => setForm({ ...form, phone_code })}
+                onChange={(phone_code) => !signsInByPhone && setForm({ ...form, phone_code })}
                 options={PHONE_CODES}
               />
             </div>
@@ -112,12 +114,14 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
               type="tel"
               aria-label="Phone Number"
               maxLength={24}
+              readOnly={signsInByPhone}
               value={form.phone}
               placeholder="98765 43210"
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="surface-input h-9.5 rounded-[10px] px-3 text-sm font-normal text-white focus:outline-none"
             />
           </div>
+          {signsInByPhone && <p className="text-[11px] text-white/55">You sign in with this number, so it cannot be changed yet.</p>}
         </div>
 
         {EXTRA_FIELDS.map(([key, label, placeholder]) => (

@@ -91,8 +91,8 @@ def _new_account(s: Session, identifier: str, **fields) -> AccountRow:
     user_id = f"usr_{uuid.uuid4().hex}"
     s.add(UserRow(id=user_id, kind="account"))
     s.flush()
-    account = AccountRow(user_id=user_id, email=identifier if "@" in identifier else None,
-                         phone=None if "@" in identifier else identifier, **fields)
+    column = "email" if "@" in identifier else "phone"
+    account = AccountRow(user_id=user_id, **{column: identifier}, **fields)
     s.add(account)
     s.flush()
     _set_modes(s, user_id, list(DEFAULT_PREFERRED_MODES))
@@ -156,6 +156,8 @@ def sign_in_external(provider: str, subject: str, email: str, name: str) -> str 
 def authenticate(identifier: str, password: str) -> schemas.User | None:
     with session() as s:
         account = _by_identifier(s, identifier.strip().lower())
+        if account and "@" not in identifier and account.email:
+            return None  # on an account with an email, the phone number is only an unverified contact detail
         if account and password_matches(password, account.password_hash):
             return _user(s, account)
     return None
@@ -176,6 +178,8 @@ def update_user(user_id: str, body: schemas.UpdateProfileRequest) -> schemas.Use
         changes["phone"] = changes["phone"].strip() or None
     with session() as s:
         account = s.get(AccountRow, user_id)
+        if "phone" in changes and not account.email and changes["phone"] != account.phone:
+            raise ValidationError("You sign in with this phone number, so it cannot be changed or removed yet.")
         if "first_name" in changes or "last_name" in changes:
             first = (changes.get("first_name", account.first_name) or "").strip()
             last = (changes.get("last_name", account.last_name) or "").strip()
@@ -190,13 +194,14 @@ def update_user(user_id: str, body: schemas.UpdateProfileRequest) -> schemas.Use
             changes["last_name"] = last
         for key, value in changes.items():
             setattr(account, key, value)
-        if modes is not None:
-            _set_modes(s, user_id, modes)
         try:
-            s.commit()
+            s.flush()  # here, so a taken number is not first noticed by a later query's autoflush
         except IntegrityError:
             s.rollback()
             raise ValidationError("This phone number is already in use.") from None
+        if modes is not None:
+            _set_modes(s, user_id, modes)
+        s.commit()
         return _user(s, account)
 
 

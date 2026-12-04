@@ -19,19 +19,23 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 | Method | Path | Auth | Body → response |
 |---|---|---|---|
 | POST | `/auth/anonymous` | none | → `{access_token, token_type, user_id}` |
-| POST | `/auth/signup` | none | `{identifier, password, name, location?, personality_tag?}` → token |
+| POST | `/auth/signup` | none | `{identifier, password, name?, first_name?, last_name?, phone_code?, phone_number?, location?, personality_tag?}` → token |
 | POST | `/auth/login` | none | `{identifier, password}` → token |
 | GET | `/auth/oauth/{google\|github}` | none | browser visit; redirects to the provider |
 | GET | `/auth/oauth/{provider}/callback` | none | the provider returns here; redirects to the web app's `/login` |
 | POST | `/auth/oauth/session` | cookie | → token, once the callback has succeeded |
 | GET | `/users/me` | account | → `{user, impact}` |
-| PUT | `/users/me` | account | any of `name, location, personality_tag, preferred_modes, avatar_base64` → `{user, impact}` |
+| PUT | `/users/me` | account | any of `name, first_name, last_name, phone_code, phone, location, personality_tag, preferred_modes, avatar_base64` → `{user, impact}` |
 | GET | `/users/me/history` | account | → latest 20 journeys |
 | GET | `/users/me/impact` | account | → totals and a 7-day trajectory |
 | GET | `/users/me/preference` | account | → weights, `trip_count`, `has_learned` |
 | DELETE | `/users/me` | account | → `204`; removes everything the account owns |
 
-`identifier` is an email address or phone number. Passwords are 8–72 characters.
+`identifier` is an email address or phone number. Passwords are 8–72 characters. Sign-up needs `name` or
+`first_name`. `phone_number` is an optional contact number for an account registered by email. In a profile update,
+an empty `phone` removes the number; an account without an email cannot change or remove it.
+The user object is `{id, email, phone, name, first_name, last_name, phone_code, location, personality_tag,
+preferred_modes, avatar_url, created_at}`.
 Token response: `{access_token, token_type, user}`.
 
 ## Trips

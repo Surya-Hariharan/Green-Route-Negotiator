@@ -34,7 +34,7 @@ ride request in place with no trip.
 | Table | Contents |
 |---|---|
 | `users` | Anyone who owns data: `id`, `kind` (`account`, `anonymous`, `demo`), `created_at` |
-| `accounts` | Email or phone (unique, at least one), password hash, profile |
+| `accounts` | Email or phone (unique, at least one), password hash (empty for social accounts), name with first and last name, phone code, profile |
 | `account_preferred_modes` | One row per preferred mode, ordered |
 | `external_identities` | Google or GitHub identities that sign in to an account |
 

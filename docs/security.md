@@ -4,6 +4,8 @@ To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
 ## Authentication
 
+- A phone number signs in only to an account without an email, and cannot be changed there. On an account with an
+  email it is an unverified contact detail.
 - Email or phone plus password; PBKDF2-HMAC-SHA256, 600,000 iterations, per-user salt, constant-time comparison.
 - Optional Google and GitHub sign-in: authorization-code flow with PKCE and a state cookie. Only a
   provider-verified email is accepted. The token is collected through a short-lived `HttpOnly` cookie, never a URL.
@@ -51,7 +53,7 @@ Address these before exposing the service publicly.
 | Gap | Risk | Suggested fix |
 |---|---|---|
 | Ride sharing has no identity or vehicle verification, reporting, blocking or ratings | Strangers meet on the strength of an email address | Verify accounts, add report and block, publish safety terms |
-| No email or phone verification, no password reset | Impersonation, account squatting, lock-out | Add a verification provider |
+| No email or phone verification, no password reset | Impersonation, lock-out; anyone can claim an address or number first, and numbers are unique | Add a verification provider |
 | No privacy policy or terms | Location and contact data processed without notice | Write them; check India's DPDP Act obligations |
 | Anyone may request anonymous tokens | Quota abuse from many addresses | Require an account for paid features, or app attestation |
 | Weather provider uses plain HTTP | API key visible in transit | Use a plan with HTTPS |
