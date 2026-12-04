@@ -1,4 +1,6 @@
-# Web frontend
+# 🌐 Web frontend
+
+[← Documentation](README.md)
 
 React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Zod.
 
@@ -7,14 +9,16 @@ React 19, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query, Zod.
 | Path | Page | Sign-in |
 |---|---|---|
 | `/` | Home, with the demo trip in demo mode | required |
+| `/trip`, `/trip/:tripId` | Planner, map and agent debate | required |
 | `/rides` | Offer rides and answer requests | required |
-| `/trip`, `/trip/:tripId` | Planner, map, decision, negotiation | required |
-| `/profile` | Profile, journey history, edit | required |
 | `/impact` | Impact dashboard | required |
+| `/profile` | Profile, journey history, edit, delete account | required |
 | `/how-it-works` | Explainer | – |
 | `/login`, `/signup` | Account | – |
 
-All except the home page are lazy loaded. Routes are declared in `src/App.tsx`.
+All pages except home are lazy loaded. Routes are declared in `src/App.tsx`.
+
+The trip page has three columns on wide screens (planner, map, agents) and three tabs on narrow ones.
 
 ## State
 
@@ -30,18 +34,30 @@ A trip URL opened without history state (for example a shared link) shows the pl
 
 ## API access
 
-All requests go through `src/api/client.ts`, and every response is validated against `src/api/types.ts`. Keep those
-schemas in step with `backend/app/schemas.py`. The client signs the user out only on a `401`.
+All requests go through `src/api/client.ts`, and responses are validated against `src/api/types.ts`. Keep those schemas
+in step with `backend/app/schemas.py`. The client signs the user out only on a `401`.
+
+## Sign-in
+
+- Email or phone plus password. Sign-up asks for first and last name, email, an optional phone number and the password
+  twice.
+- Google and GitHub buttons appear only for providers listed in `/meta`. They are plain links to the API; on return the
+  page calls `/auth/oauth/session` once to collect the token. The API must be same-origin (`/api`), which it is behind
+  the dev proxy and nginx.
 
 ## UI patterns
 
 - Shared pieces: `components/Primitives.tsx` (`Loading`, `ErrorNote`, `Section`, `Bar`).
+- Form controls: `DateTimePicker`, `NumberStepper`, `SelectDropdown`; phone codes in `lib/phone.ts`.
+- `Loading` uses the animated `LatticeLoader`.
 - Every request has a visible loading and error state, with retry where it helps.
 - Show real data or an empty state; no sample figures.
 - Surfaces use the `glass-pane` and `dark-glass-pane` classes in `styles.css`; accent `#8EE074`.
-- Breakpoints: `sm` 640, `md` 1024, `lg` 1440.
+- Avatars are cropped and shrunk in the browser before upload (`lib/image.ts`).
 
-## Maps and search
+## Maps, search and speech
 
-Places are searched through the API (`/places/search`) when the user presses Enter; no places are built into the app.
-The map rests on the default city from `/meta`, which also says whether to show the demo trip.
+- Places are searched through the API (`/places/search`) when the user presses Enter; no places are built into the app.
+- The map needs `VITE_GOOGLE_MAPS_API_KEY`; without it the map column says so and the rest keeps working. It rests on the
+  default city from `/meta`.
+- A **Listen** button appears on narration only when the server has speech configured.

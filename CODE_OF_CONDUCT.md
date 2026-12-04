@@ -1,4 +1,4 @@
-# Code of Conduct
+# 💚 Code of Conduct
 
 ## Our pledge
 
@@ -25,9 +25,10 @@ This applies in all project spaces, and when someone represents the project else
 
 ## Reporting and enforcement
 
-Report incidents to the owner, Surya Hariharan, at **[add a contact address]**. Reports are reviewed promptly and kept confidential.
-The owner may edit or remove contributions, and may warn, temporarily restrict, or permanently ban anyone who breaches
-this code.
+Report incidents to the owner through the contact options on their
+[GitHub profile](https://github.com/Surya-Hariharan). If you can only reach them in public, ask for a private channel
+without naming anyone or describing the incident. Reports are reviewed promptly and kept confidential. The owner may
+edit or remove contributions, and may warn, temporarily restrict, or permanently ban anyone who breaches this code.
 
 ## Attribution
 

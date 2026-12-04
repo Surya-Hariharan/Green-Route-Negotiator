@@ -1,4 +1,4 @@
-# Contributing
+# 🤝 Contributing
 
 Thanks for helping. This project is owned and maintained by Surya Hariharan. By taking part you agree to the
 [Code of Conduct](CODE_OF_CONDUCT.md).
@@ -6,18 +6,26 @@ Thanks for helping. This project is owned and maintained by Surya Hariharan. By 
 ## Getting started
 
 1. Fork and clone.
-2. Set up the app you are changing: [docs/development.md](docs/development.md).
+2. Set up the app you are changing: [docs/development.md](docs/development.md). Demo mode needs no API keys.
 3. For anything large, open an issue first.
 
-## Pull requests
+## Pull request checklist
 
-- One focused change per pull request, branched from `main`.
-- Follow the [naming conventions](docs/development.md#naming-conventions).
-- Add or update tests for changed behaviour.
-- Update the matching page in [`docs/`](docs/README.md) and the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
-- `node scripts/check.mjs` must pass.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for commit messages.
-- Describe what changed, why, and how you verified it. Include screenshots for UI changes.
+- [ ] One focused change, branched from `main`
+- [ ] Follows the [naming conventions](docs/development.md#naming-conventions)
+- [ ] Matching page in [`docs/`](docs/README.md) and the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md) updated
+- [ ] `node scripts/check.mjs` passes
+- [ ] Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+- [ ] Description says what changed, why, and **how you verified it** (there is no automated test suite)
+- [ ] Screenshots for UI changes, using made-up data
+
+## Project rules worth knowing
+
+- **Rules decide, models narrate.** Only `backend/app/core/coordinator.py` picks a winner.
+- **Don't present invented data as real.** Anything simulated is labelled, and invented data stays behind `DEMO_MODE`.
+- **Real-world figures belong in rate cards**, with a source, not in code.
+- **API changes** update `schemas.py`, both clients' types and [docs/api.md](docs/api.md) together.
+- **Schema changes** need a migration.
 
 ## Reporting bugs
 

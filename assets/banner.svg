@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" role="img" aria-label="GreenRoute Negotiator: four agents weigh your trip, the math decides">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071a12"/>
+      <stop offset="0.55" stop-color="#0f3b2a"/>
+      <stop offset="1" stop-color="#11475a"/>
+    </linearGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8ee074"/>
+      <stop offset="0.5" stop-color="#4fd1c5"/>
+      <stop offset="1" stop-color="#facc15"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8ee074" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#8ee074" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <style>
+    text { font-family: 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
+    .lane { stroke-dasharray: 14 18; animation: drive 1.2s linear infinite; }
+    .pulse { animation: pulse 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .chip { animation: bob 3.6s ease-in-out infinite; }
+    .b { animation-delay: .45s; } .c { animation-delay: .9s; } .d { animation-delay: 1.35s; } .e { animation-delay: 1.8s; }
+    @keyframes drive { to { stroke-dashoffset: -64; } }
+    @keyframes pulse { 50% { transform: scale(1.25); opacity: .6; } }
+    @keyframes bob { 50% { transform: translateY(-7px); } }
+    @media (prefers-reduced-motion: reduce) { .lane, .pulse, .chip { animation: none; } }
+  </style>
+
+  <rect width="1200" height="360" rx="24" fill="url(#sky)"/>
+  <circle class="pulse" cx="1040" cy="80" r="150" fill="url(#glow)"/>
+  <circle class="pulse e" cx="120" cy="300" r="130" fill="url(#glow)"/>
+
+  <path d="M0 292 C 220 292, 280 214, 480 226 S 760 330, 940 268 S 1120 150, 1200 140" fill="none" stroke="#0b0f12" stroke-width="46" stroke-linecap="round" opacity="0.75"/>
+  <path class="lane" d="M0 292 C 220 292, 280 214, 480 226 S 760 330, 940 268 S 1120 150, 1200 140" fill="none" stroke="#f8fafc" stroke-width="3" opacity="0.8"/>
+  <circle r="9" fill="#8ee074">
+    <animateMotion dur="7s" repeatCount="indefinite" path="M0 292 C 220 292, 280 214, 480 226 S 760 330, 940 268 S 1120 150, 1200 140"/>
+  </circle>
+
+  <text x="600" y="92" text-anchor="middle" font-size="62" font-weight="800" fill="url(#title)">GreenRoute Negotiator</text>
+  <text x="600" y="134" text-anchor="middle" font-size="23" fill="#e2f5ea">Four agents weigh your trip. The math decides. You stay in charge.</text>
+
+  <g font-size="17" font-weight="700" text-anchor="middle">
+    <g class="chip"><rect x="170" y="164" width="150" height="40" rx="20" fill="#0e7490"/><text x="245" y="190" fill="#ecfeff">⚡ Speed</text></g>
+    <g class="chip b"><rect x="348" y="164" width="150" height="40" rx="20" fill="#a16207"/><text x="423" y="190" fill="#fefce8">₹ Cost</text></g>
+    <g class="chip c"><rect x="526" y="164" width="150" height="40" rx="20" fill="#15803d"/><text x="601" y="190" fill="#f0fdf4">🌿 Carbon</text></g>
+    <g class="chip d"><rect x="704" y="164" width="150" height="40" rx="20" fill="#4338ca"/><text x="779" y="190" fill="#eef2ff">⛅ Conditions</text></g>
+    <g class="chip e"><rect x="882" y="164" width="150" height="40" rx="20" fill="#7e22ce"/><text x="957" y="190" fill="#faf5ff">⚖ Coordinator</text></g>
+  </g>
+</svg>

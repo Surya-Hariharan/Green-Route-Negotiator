@@ -1,4 +1,6 @@
-# Database
+# 🗄️ Database
+
+[← Documentation](README.md)
 
 PostgreSQL in deployment, SQLite for local runs. Set `DATABASE_URL`; when empty, `backend/greenroute.db` is used.
 Tables are declared in `backend/app/db/tables.py` and built by the migrations in `backend/app/migrations/`.
@@ -9,6 +11,7 @@ Tables are declared in `backend/app/db/tables.py` and built by the migrations in
 erDiagram
     users ||--o| accounts : "identity"
     accounts ||--o{ account_preferred_modes : ""
+    accounts ||--o{ external_identities : "signs in with"
     users ||--o{ trips : "owns"
     users ||--o{ preference_lessons : "learns"
     cities ||--o{ rate_cards : "priced by"
@@ -85,10 +88,16 @@ Seats left are counted from accepted requests. Accepting locks the offer row on 
 
 ## Migrations
 
+| Revision | Adds |
+|---|---|
+| `v0001` | Initial schema |
+| `v0002` | `external_identities` |
+| `v0003` | First name, last name and phone code on accounts |
+
 ```bash
 cd backend
 python -m app.manage setup        # migrate, then seed
-python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0003')"
+python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0004')"
 ```
 
 After editing `tables.py`, generate a migration against an up-to-date database and review it. Startup applies migrations itself unless `AUTO_MIGRATE` is off, which

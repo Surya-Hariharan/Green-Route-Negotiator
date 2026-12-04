@@ -1,12 +1,14 @@
-# Security
+# 🔒 Security
+
+[← Documentation](README.md)
 
 To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
 ## Authentication
 
+- Email or phone plus password; PBKDF2-HMAC-SHA256, 600,000 iterations, per-user salt, constant-time comparison.
 - A phone number signs in only to an account without an email, and cannot be changed there. On an account with an
   email it is an unverified contact detail.
-- Email or phone plus password; PBKDF2-HMAC-SHA256, 600,000 iterations, per-user salt, constant-time comparison.
 - Optional Google and GitHub sign-in: authorization-code flow with PKCE and a state cookie. Only a
   provider-verified email is accepted. The token is collected through a short-lived `HttpOnly` cookie, never a URL.
   An identity is never attached to an existing password account with the same email, because sign-up does not verify
@@ -33,7 +35,7 @@ To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
 ## Rate limits
 
-Per client address, per minute: 10 for sign-up, login and anonymous tokens; 60 for routes that spend provider quota or
+Per client address, per minute: 10 for sign-up, login, anonymous tokens and social sign-in; 60 for routes that spend provider quota or
 create ride data. Counts are in memory and per instance. Behind a reverse proxy, run uvicorn with `--proxy-headers` and
 `--forwarded-allow-ips`, or every user shares the proxy's address.
 
@@ -58,4 +60,5 @@ Address these before exposing the service publicly.
 | Anyone may request anonymous tokens | Quota abuse from many addresses | Require an account for paid features, or app attestation |
 | Weather provider uses plain HTTP | API key visible in transit | Use a plan with HTTPS |
 | Web token in `localStorage` | Exposed by any script injection | `HttpOnly` cookie plus CSRF protection |
+| No automated test suite | Regressions reach users unnoticed | Restore tests for scoring, auth and ride sharing |
 | Dependencies are not scanned automatically | Known vulnerabilities go unnoticed | Enable Dependabot and an audit step |

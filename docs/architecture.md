@@ -1,4 +1,6 @@
-# Architecture
+# 🏗️ Architecture
+
+[← Documentation](README.md)
 
 ## Overview
 
@@ -11,20 +13,21 @@ flowchart LR
         Services --> DB[(PostgreSQL or SQLite)]
         Routers --> DB
     end
-    Services --> Google["Google Maps"]
+    Services --> Google["Google Routes and Geocoding"]
+    Services --> OSM["OpenStreetMap geocoding"]
     Services --> Weather["WeatherStack"]
     Services --> Groq
     Services --> Eleven["ElevenLabs"]
-    Services --> OSM["OpenStreetMap geocoding"]
+    Services --> OAuth["Google and GitHub sign-in"]
 ```
 
 ## Trip lifecycle
 
-1. **Baseline** – build door-to-door options from the city's rate card, apply the agents' adjustments, add a shared car if
-   an offered ride covers the journey, and have the Coordinator store a verdict.
-2. **Narration** – negotiation, explanation and voice describe that verdict.
-3. **Selection** – the choice is recorded; overriding the recommendation teaches the weights, at most once per trip.
-4. **Condition change** – a simulated traffic surge slows the road modes and produces a SWITCH or STAY verdict.
+1. **Baseline:** build door-to-door options from the city's rate card, apply the agents' adjustments, add a shared car if
+   an offered ride covers the whole journey, and have the Coordinator store a verdict.
+2. **Narration:** negotiation, explanation and voice describe that verdict.
+3. **Selection:** the choice is recorded. Overriding the recommendation teaches the weights, at most once per trip.
+4. **Condition change:** a simulated traffic surge slows the road modes and produces a `SWITCH` or `STAY` verdict.
 
 ## The five agents
 
@@ -44,20 +47,22 @@ All five are fixed rules; see [backend.md](backend.md#agents).
 | Decision | Reason | Trade-off |
 |---|---|---|
 | Rules decide, the model narrates | Recommendations must be reproducible and checkable | Narration is rejected, and templated, whenever it strays |
-| Every external provider is optional | The demo and tests run offline | Several degraded paths to keep working |
-| Three layers: routers, services, core | `core` is pure and easy to test | Its types double as response models |
+| Every external provider is optional | The demo runs without any key | Several degraded paths to keep working |
+| Three layers: routers, services, core | `core` is pure and has no I/O | Its types double as response models |
 | One implementation per concern, no interface layer | Less indirection to follow | Swapping a provider means editing its module |
-| PostgreSQL, with SQLite for local runs | Real constraints and concurrency, still nothing to install for development | Two databases to test |
+| PostgreSQL, with SQLite for local runs | Real constraints and concurrency, nothing to install for development | Two databases to keep compatible |
 | Figures in versioned rate cards | Change without a release; old trips keep their numbers | Needs seeding |
 | Verdicts stored as immutable JSON snapshots | A verdict is read whole and never edited | Their inner fields are not queryable |
 | No shared package between web and mobile | Sharing needs workspace and Metro setup for little code | API types exist twice; change both with the backend |
 | Surge scales the stored road routes | Comparable before and after, no extra routing call | Does not model rerouting |
+| Social sign-in handled by the server | No provider secret or token in the browser | Web only for now |
 
 ## Real and simulated
 
 | Data | Source |
 |---|---|
-| Road routes | Google Routes |
+| Road routes | Google Routes; in demo mode the demo trip falls back to a recorded route |
+| Place search | Google Geocoding, falling back to OpenStreetMap |
 | Rides | Offers published by users |
 | Fares, emissions, parking, waiting | Seeded rate cards: estimates until verified |
 | Traffic surge and traffic colouring | Simulated |

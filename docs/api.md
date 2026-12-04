@@ -1,8 +1,24 @@
-# API
+# 🔌 API
+
+[← Documentation](README.md)
 
 Base path `/api/v1`. JSON unless stated. The running server publishes the full OpenAPI schema at `/docs`.
 
 **Auth:** `Authorization: Bearer <token>`. Marked below as *token* (account or anonymous), *account* or *none*.
+
+**Jump to:** [System](#system) · [Accounts](#accounts) · [Trips](#trips) · [Rides](#rides) ·
+[Speech and voice](#speech-and-voice) · [Errors](#errors)
+
+### First call
+
+```bash
+curl -X POST http://localhost:8000/api/v1/auth/anonymous      # copy access_token
+curl -X POST http://localhost:8000/api/v1/trips/baseline \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"origin_lat":10.9955,"origin_lon":76.9605,"dest_lat":11.007,"dest_lon":76.9735}'
+```
+
+Without a Google key this works only for these demo coordinates, with `DEMO_MODE=1`.
 
 ## System
 

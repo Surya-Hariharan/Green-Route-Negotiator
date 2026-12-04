@@ -1,6 +1,13 @@
-# Deployment
+# 🚢 Deployment
 
-The repository ships container images and a Compose file. They have been run locally, not on a hosted platform.
+[← Documentation](README.md)
+
+The repository ships Dockerfiles and a Compose file. The stack has been run locally and its images build in CI; it has
+not been deployed to a hosted platform.
+
+**Jump to:** [Docker](#the-whole-stack-with-docker) · [Production checks](#production-checks) ·
+[Social sign-in](#social-sign-in) · [Environment variables](#environment-variables) ·
+[Before launch](#before-launch)
 
 ## The whole stack with Docker
 
@@ -20,7 +27,8 @@ With `GREENROUTE_ENV=production` the API refuses to start unless:
 - `DATABASE_URL` points to PostgreSQL;
 - `DEMO_MODE` is off;
 - `GOOGLE_MAPS_API_KEY` is set;
-- `CORS_ALLOW_ORIGINS` does not contain `*`.
+- `CORS_ALLOW_ORIGINS` does not contain `*`;
+- `PUBLIC_WEB_URL` uses `https` (or is localhost) when social sign-in is configured.
 
 `python -m app.manage check` reports the same. Interactive API docs are disabled in production.
 
