@@ -1,4 +1,4 @@
-/** Sign-in state, the id trips are recorded under, and the one app setting. */
+/** Sign-in state and the one app setting. Signed-out identity is handled by the API client. */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
@@ -7,13 +7,12 @@ import type { Token, User } from '../api/types';
 
 const TOKEN_KEY = 'greenroute.auth.token';
 const USER_KEY = 'greenroute.auth.user';
-const ANON_KEY = 'greenroute.anonymous.user_id';
 const SETTINGS_KEY = 'greenroute.settings.v1';
 
 interface Session {
   user: User | null;
-  /** Null until it is known who is planning; never send a placeholder. */
-  userId: string | null;
+  /** False until any stored sign-in has been restored, so a trip is never planned as the wrong person. */
+  ready: boolean;
   busy: boolean;
   error: string | null;
   login: (identifier: string, password: string) => Promise<boolean>;
@@ -26,17 +25,8 @@ interface Session {
 
 const SessionContext = createContext<Session | null>(null);
 
-async function anonymousId(): Promise<string> {
-  const stored = await AsyncStorage.getItem(ANON_KEY).catch(() => null);
-  if (stored) return stored;
-  const next = `anon_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-  await AsyncStorage.setItem(ANON_KEY, next).catch(() => undefined);
-  return next;
-}
-
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [anon, setAnon] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +41,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     api.warmUp();
-    void anonymousId().then(setAnon);
     void AsyncStorage.getItem(SETTINGS_KEY)
       .then((raw) => raw && setSpeak(JSON.parse(raw).spokenRecommendations !== false))
       .catch(() => undefined);
@@ -96,7 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const value: Session = {
     user,
-    userId: ready ? (user?.id ?? anon) : null,
+    ready,
     busy,
     error,
     login: (identifier, password) => authenticate(() => api.login({ identifier, password })),

@@ -1,54 +1,55 @@
-"""LLM output may narrate computed results. It may never change them or introduce numbers."""
+"""Language models write templates, never figures: every number is filled in here from computed values."""
 
 import re
 
-from app.core.models import Conditions, Evaluation
+from app.core.models import AGENT_ROLES
 
-_NUMBER = re.compile(r"(?<![A-Z0-9.])-?\d+(?:\.\d+)?")
-_THOUSANDS = re.compile(r"(?<=\d),(?=\d{3})")
-_METRIC_FIELDS = ("duration_min", "estimated_cost_inr", "estimated_carbon_g")
+MAX_CHARS = 600
+_PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)\}")
+_UNIT_NAMES = re.compile(r"CO[2₂]", re.I)  # the one digit prose may contain
+_SPELLED_NUMBER = re.compile(
+    r"\b(?:eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty"
+    r"|hundred|thousand|lakh|million|dozen)\b", re.I)
+_SHARED = re.compile(r"\b(?:shared[ -]cars?|car[ -]?pool\w*|ride[ -]?shar\w*)", re.I)
+_MODE_WORDS = {
+    "car": r"cars?|driv(?:e|es|ing)",
+    "two_wheeler": r"two[ -_]wheelers?|motor ?bikes?|motorcycles?|scooters?",
+    "cycling": r"cycl(?:e|es|ing|ist)|bicycles?|bikes?",
+    "bus": r"bus(?:es)?",
+    "metro": r"metro|trains?",
+}
 
 
 class GuardrailError(ValueError):
     pass
 
 
-def _fmt(value: float) -> str:
-    return f"{float(value):g}"
+def mentioned_modes(text: str) -> set[str]:
+    found = {"shared_car"} if _SHARED.search(text) else set()
+    rest = _SHARED.sub(" ", text)
+    found |= {mode for mode, words in _MODE_WORDS.items() if re.search(rf"\b(?:{words})\b", rest, re.I)}
+    return found
 
 
-def extract_numbers(text: str) -> set[str]:
-    return {_fmt(m) for m in _NUMBER.findall(_THOUSANDS.sub("", text))}
+def render(template: object, values: dict[str, float], modes: set[str] | None = None) -> str:
+    """Fill a model's template. `modes` limits which modes it may talk about."""
+    if not isinstance(template, str) or not template.strip() or len(template) > MAX_CHARS:
+        raise GuardrailError("narration is missing or too long")
+    prose = _UNIT_NAMES.sub("", _PLACEHOLDER.sub(" ", template))
+    if re.search(r"[\d{}]", prose) or _SPELLED_NUMBER.search(prose):
+        raise GuardrailError(f"narration writes its own figure: {template!r}")
+    if modes is not None and (stray := mentioned_modes(prose) - modes):
+        raise GuardrailError(f"narration talks about {sorted(stray)}: {template!r}")
+    if unknown := set(_PLACEHOLDER.findall(template)) - values.keys():
+        raise GuardrailError(f"narration uses unknown placeholder(s) {sorted(unknown)}")
+    return _PLACEHOLDER.sub(lambda m: f"{values[m.group(1)]:g}", template)
 
 
-def allowed_numbers(values) -> set[str]:
-    return {_fmt(x) for v in values if v is not None for x in (v, round(v))}
-
-
-def _negotiation_numbers(modes: dict, context: Conditions) -> set[str]:
-    values = [getattr(m, field) for m in modes.values() for field in _METRIC_FIELDS]
-    values += [(context.weather or {}).get(k) for k in ("temp_c", "dest_temp_c")]
-    return allowed_numbers([*values, context.aqi])
-
-
-def validate_transcript(transcript, modes: dict, evaluation: Evaluation, context: Conditions) -> None:
-    allowed, winner = _negotiation_numbers(modes, context), evaluation.verdict.recommended_mode
-    positions = {a.agent: a.advocates for a in evaluation.assessments}
-    for arg in (*transcript.round_1, *transcript.round_2):
-        expected = positions[arg.agent]
-        if arg.mode_advocated != expected:
-            raise GuardrailError(f"{arg.agent} advocated {arg.mode_advocated!r}, its assessment says {expected!r}")
-        if bad := extract_numbers(arg.message) - allowed:
-            raise GuardrailError(f"{arg.agent} argument uses unsupported number(s) {sorted(bad)}")
-    if transcript.coordinator.winner != winner:
-        raise GuardrailError(f"coordinator declared {transcript.coordinator.winner!r}, computed {winner!r}")
-    counting_words = {"1", "2", "3", "4"}  # "two rounds", "4 agents"
-    if bad := extract_numbers(transcript.coordinator.summary) - allowed - counting_words:
-        raise GuardrailError(f"coordinator summary uses unsupported number(s) {sorted(bad)}")
-
-
-def validate_explanation(output, decision: str, numbers: list) -> None:
-    if output.decision != decision:
-        raise GuardrailError(f"explanation says {output.decision!r}, computed decision is {decision!r}")
-    if bad := (extract_numbers(output.summary) | extract_numbers(output.reason)) - allowed_numbers(numbers):
-        raise GuardrailError(f"explanation uses unsupported number(s) {sorted(bad)}")
+def panel(arguments: object) -> dict[str, str]:
+    """Exactly one message from each agent."""
+    if not isinstance(arguments, list) or len(arguments) != len(AGENT_ROLES):
+        raise GuardrailError("a round needs exactly one argument per agent")
+    messages = {a.get("agent"): a.get("message") for a in arguments if isinstance(a, dict)}
+    if set(messages) != set(AGENT_ROLES):
+        raise GuardrailError(f"a round needs exactly one argument per agent, got {sorted(map(str, messages))}")
+    return messages

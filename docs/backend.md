@@ -99,8 +99,16 @@ Savings and cooperation are recorded only when it is chosen.
 
 ## Guardrails
 
-`core/guardrails.py` rejects narration that names another winner, changes the decision, argues for a mode the data does
-not support, or contains a number that is not in the facts. The deterministic template is used instead.
+A language model writes templates, never figures. It quotes a value as a placeholder such as `{car.duration_min}`, and
+`core/guardrails.py` fills it from computed values. Text is rejected, and the deterministic template used, if it:
+
+- writes a digit or a large number in words, or uses an unknown placeholder;
+- names a mode it may not discuss (an agent: its own, the winner, and for Conditions the ruled-out ones; the
+  Coordinator: only the winner);
+- does not give exactly one argument per agent in each round, or declares another winner or decision.
+
+This covers negotiation, explanations and carpool mediation. Stances, limitations and confidence notes are set by the
+server. The checks cannot judge meaning: a sentence with no figure and only permitted modes can still be poorly argued.
 
 ## Failure behaviour
 

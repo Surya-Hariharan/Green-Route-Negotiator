@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type * as T from './types';
 
@@ -22,6 +23,31 @@ export function getBaseUrl(): string {
   return Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000';
 }
 
+const ANON_TOKEN_KEY = 'greenroute.anonymous.token';
+let anonymous: Promise<string> | null = null;
+
+/** Signed-out devices act under a token the server issued to them, kept for as long as it is accepted. */
+function anonymousToken(): Promise<string> {
+  anonymous ??= (async () => {
+    const stored = await SecureStore.getItemAsync(ANON_TOKEN_KEY).catch(() => null);
+    if (stored) return stored;
+    const { access_token } = await send<{ access_token: string }>('/auth/anonymous', undefined, 'POST', DEFAULT_TIMEOUT_MS, null);
+    await SecureStore.setItemAsync(ANON_TOKEN_KEY, access_token).catch(() => undefined);
+    return access_token;
+  })().catch((failure) => {
+    anonymous = null;
+    throw failure;
+  });
+  return anonymous;
+}
+
+async function forgetAnonymousToken() {
+  anonymous = null;
+  await SecureStore.deleteItemAsync(ANON_TOKEN_KEY).catch(() => undefined);
+}
+
+const isPublic = (path: string) => path === '/health' || path.startsWith('/auth/');
+
 export function setSession(next: string | null, expired?: () => void) {
   token = next;
   if (expired) onExpired = expired;
@@ -37,13 +63,26 @@ export class ApiError extends Error {
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
 
-async function request<R>(path: string, body?: object | FormData, method = body ? 'POST' : 'GET', timeoutMs = DEFAULT_TIMEOUT_MS) {
+async function request<R>(path: string, body?: object | FormData, method = body ? 'POST' : 'GET', timeoutMs = DEFAULT_TIMEOUT_MS): Promise<R> {
+  if (isPublic(path)) return send<R>(path, body, method, timeoutMs, null);
+  // Account routes must not fall back: their 401 would throw away the device's anonymous identity.
+  if (path.startsWith('/users/')) return send<R>(path, body, method, timeoutMs, token);
+  if (token) return send<R>(path, body, method, timeoutMs, token);
+  try {
+    return await send<R>(path, body, method, timeoutMs, await anonymousToken());
+  } catch (failure) {
+    if (!(failure instanceof ApiError) || failure.status !== 401) throw failure;
+    await forgetAnonymousToken(); // the server no longer accepts it; ask for a new one, once
+    return send<R>(path, body, method, timeoutMs, await anonymousToken());
+  }
+}
+
+async function send<R>(path: string, body: object | FormData | undefined, method: string, timeoutMs: number, bearer: string | null): Promise<R> {
   const base = getBaseUrl();
   const multipart = body instanceof FormData; // the runtime must set the multipart boundary itself
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body && !multipart) headers['Content-Type'] = 'application/json';
-  const sent = token;
-  if (sent) headers.Authorization = `Bearer ${sent}`;
+  if (bearer) headers.Authorization = `Bearer ${bearer}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -66,7 +105,7 @@ async function request<R>(path: string, body?: object | FormData, method = body 
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    if (response.status === 401 && sent) onExpired();
+    if (response.status === 401 && bearer && bearer === token) onExpired();
     const detail = Array.isArray(data?.detail) ? data.detail[0]?.msg : data?.detail;
     throw new ApiError(data?.message ?? detail ?? `Request failed (HTTP ${response.status}).`, response.status);
   }

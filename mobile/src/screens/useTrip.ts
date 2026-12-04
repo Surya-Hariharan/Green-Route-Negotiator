@@ -36,7 +36,7 @@ const fresh = (trip?: TripParams, selected?: TravelMode): State => ({
 });
 
 export function useTrip(incoming: TripParams | undefined) {
-  const { userId } = useSession();
+  const { ready } = useSession();
   const [state, setState] = useState<State>(() => fresh(incoming));
   const current = useRef<string | undefined>(incoming?.baseline.trip_id);
   const planning = useRef(0);
@@ -64,7 +64,7 @@ export function useTrip(incoming: TripParams | undefined) {
 
   /** Labels and routes change together, and only once the new trip exists. */
   async function plan(origin: Place, destination: Place, mode?: TravelMode) {
-    if (!userId) return;
+    if (!ready) return;
     const ticket = ++planning.current;
     const options = state.trip?.options ?? {};
     setState((s) => ({ ...s, error: null, busy: { ...s.busy, plan: true } }));
@@ -73,7 +73,6 @@ export function useTrip(incoming: TripParams | undefined) {
         ...options,
         ...between(origin, destination),
         current_mode: mode ?? state.selected,
-        user_id: userId,
       });
       if (ticket === planning.current) show({ baseline, origin, destination, options }, mode);
     } catch (failure) {
@@ -89,8 +88,8 @@ export function useTrip(incoming: TripParams | undefined) {
   }, [incoming]);
 
   useEffect(() => {
-    if (!state.trip && userId) void plan(DEMO.origin, DEMO.destination, 'car');
-  }, [userId]);
+    if (!state.trip && ready) void plan(DEMO.origin, DEMO.destination, 'car');
+  }, [ready]);
 
   const explain = (objection?: Objection) => run('explanation', (id) => api.explanation(id, objection));
   useEffect(() => {
@@ -99,7 +98,7 @@ export function useTrip(incoming: TripParams | undefined) {
 
   return {
     ...state,
-    ready: Boolean(userId),
+    ready,
     plan,
     select: (mode: TravelMode) => setState((s) => ({ ...s, selected: mode })),
     retry: () => void plan(DEMO.origin, DEMO.destination, 'car'),

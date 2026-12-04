@@ -1,15 +1,15 @@
 """Pins the numbers: scoring, switch gate, agent adjustments, factors, guardrails."""
 
+import asyncio
+
 import pytest
 
-from app.core import guardrails
 from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, enrich, shared_car
 from app.core.agents.conditions import aqi_factor, exposure_units
 from app.core.coordinator import judge_baseline, judge_change, switch_verdict
-from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics, Score
+from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics, Score, Trip
 from app.core.scoring import DEFAULT_WEIGHTS, score_modes
-from app.schemas import AgentArgument, CoordinatorNarration, Transcript
-from app.services import cooperation
+from app.services import cooperation, llm
 from app.services.llm import _fallback_negotiation
 from app.services.routing import km_between
 from app.services.voice import parse_heuristic
@@ -104,18 +104,90 @@ def evaluation_for(winner, decision="RECOMMEND"):
     return evaluation.model_copy(update={"verdict": verdict})
 
 
-def test_guardrails_reject_override_and_invented_numbers():
-    evaluation = evaluation_for("cycling")
-    good = _fallback_negotiation(MODES, evaluation, Conditions())
-    guardrails.validate_transcript(good, MODES, evaluation, Conditions())
-    for change in ({"winner": "car"}, {"summary": "It saves 999 rupees."}):
-        bad = good.model_copy(update={"coordinator": good.coordinator.model_copy(update=change)})
-        with pytest.raises(guardrails.GuardrailError):
-            guardrails.validate_transcript(bad, MODES, evaluation, Conditions())
-    liar = Transcript(round_1=[AgentArgument(agent="speed", round=1, mode_advocated="car", message="car: 3 min")],
-                      round_2=[], coordinator=CoordinatorNarration(winner="car", summary="", provider="x"))
-    with pytest.raises(guardrails.GuardrailError):
-        guardrails.validate_transcript(liar, MODES, evaluation_for("car"), Conditions())
+def fake_model(monkeypatch, agents=AGENT_ROLES, message="I back my choice.", summary="The balance favours cycling.",
+               winner="cycling", **other):
+    async def call(model, system, user, name, parameters, temperature):
+        if name == "submit_arguments":
+            return {"arguments": [{"agent": a, "message": message} for a in agents]}
+        if name == "submit_summary":
+            return {"winner": winner, "summary": summary}
+        return {"summary": summary, **other}
+
+    monkeypatch.setattr(llm, "call_tool", call)
+
+
+def negotiate():
+    return asyncio.run(llm.negotiate(MODES, evaluation_for("cycling"), Conditions()))
+
+
+def test_a_model_template_is_filled_with_computed_figures(monkeypatch):
+    fake_model(monkeypatch, summary="Cycling wins at {cycling.estimated_carbon_g} g CO2.")
+    talk = negotiate()
+    assert talk.coordinator.provider == "groq" and talk.coordinator.summary == "Cycling wins at 0 g CO2."
+    assert all(a.stance in ("rebut", "concede") for a in talk.round_2)
+
+
+@pytest.mark.parametrize("bad", [
+    {"agents": ["speed"] * 4},
+    {"agents": []},
+    {"agents": [*AGENT_ROLES, "speed"]},
+    {"winner": "car"},
+    {"summary": "The car wins this trip."},
+    {"summary": "It saves 999 rupees."},
+    {"summary": "It saves nine hundred rupees."},
+    {"summary": "It saves {car.estimated_cost_inr} rupees."},  # another mode's figure
+    {"summary": "It saves {invented} rupees."},
+    {"message": "Take the metro instead."},
+    {"message": ""},
+])
+def test_a_misbehaving_model_is_replaced_by_the_template(monkeypatch, bad):
+    fake_model(monkeypatch, **bad)
+    talk = negotiate()
+    assert talk.coordinator.provider == "deterministic-fallback" and talk.coordinator.winner == "cycling"
+    assert [a.agent for a in talk.round_1] == list(AGENT_ROLES)
+
+
+FACTS = {"current_mode": "car", "recommended_mode": "cycling", "decision": "SWITCH", "score_advantage": 0.3,
+         "time_saved_min": -12.0, "cost_saved_inr": 80.0, "carbon_saved_g": 900.0, "is_simulated": True,
+         "blocked": [], "limitations": []}
+
+
+def explain(category=None, text=None):
+    return asyncio.run(llm.explain(FACTS, category, text))
+
+
+def test_a_longer_journey_is_not_described_as_a_negative_saving():
+    summary = llm._fallback_explanation(FACTS, None, None).summary
+    assert "saves Rs80 and 900g CO2" in summary and "takes 12 minutes longer" in summary and "-12" not in summary
+    assert "None" not in llm._fallback_explanation(FACTS, "unsupported_constraint", None).summary
+
+
+def test_model_explanations_quote_only_computed_figures(monkeypatch):
+    fake_model(monkeypatch, decision="SWITCH", reason="Cycling saves {cost_saved_inr} rupees.",
+               summary="Cycling takes {time_added_min} minutes longer.",
+               limitations=["Saves 9999 rupees."], confidence_note="97 percent sure")
+    answer = explain()
+    assert answer.provider == "groq" and answer.summary == "Cycling takes 12 minutes longer."
+    assert "9999" not in str(answer) and "97" not in answer.confidence_note
+    fake_model(monkeypatch, decision="SWITCH", reason="ok", summary="It saves {time_saved_min} minutes.")
+    assert explain().provider == "deterministic-fallback"  # there is no time saving to quote
+
+
+def test_the_mediator_cannot_invent_a_price_or_a_location(monkeypatch):
+    candidate = asyncio.run(cooperation.find_cooperation(coimbatore_trip(), 8.5)).candidates[0]
+    fake_model(monkeypatch, user_position="a", commuter_position="b", deal_reached=True,
+               mediator_deal="Pay Rs9999 at 11.0168, 76.9558")
+    assert "9999" not in asyncio.run(llm.mediate(candidate, 8.5)).mediator_deal
+    fake_model(monkeypatch, user_position="a", commuter_position="b", deal_reached=True,
+               mediator_deal="You save {user_saving_inr} rupees.")
+    deal = asyncio.run(llm.mediate(candidate, 8.5)).mediator_deal
+    assert deal == f"You save {candidate.estimated_user_cost_saving_inr:g} rupees."
+
+
+def coimbatore_trip():
+    evaluation = judge_baseline(MODES, DEFAULT_WEIGHTS, "car")
+    return Trip(trip_id="t", user_id="u", origin=(76.9558, 11.0168), destination=(76.9725, 11.0183),
+                current_mode="car", weights_used=DEFAULT_WEIGHTS, raw_metrics=MODES, baseline=evaluation)
 
 
 def test_fallback_debate_explains_a_stay_that_overrules_the_top_score():
@@ -166,14 +238,13 @@ def test_conditions_agent_rules_unsafe_options_out(context, blocked):
             assert verdict.decision == "RECOMMEND"
 
 
-def test_number_extraction():
-    assert guardrails.extract_numbers("10-15 min, Rs1,230 and 5g CO2") == {"10", "15", "1230", "5"}
-
-
 @pytest.mark.parametrize(("said", "destination", "origin", "priority"), [
     ("take me to anna nagar as fast as possible", "Anna Nagar", None, "speed"),
     ("from gandhipuram to RS Puram please", "RS Puram", "Gandhipuram", None),
     ("what is the weather", None, None, None),
+    ("take me to the economics department", "Economics Department", None, None),
+    ("take me to Eco Park", "Eco Park", None, None),
+    ("take me to the budget hotel the greenest way", "Budget Hotel", None, "carbon"),
 ])
 def test_heuristic_intent(said, destination, origin, priority):
     got = parse_heuristic(said)

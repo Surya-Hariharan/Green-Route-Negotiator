@@ -1,5 +1,6 @@
 """End-to-end flows and the response fields the web and mobile clients rely on."""
 
+import dataclasses
 import uuid
 
 import pytest
@@ -9,7 +10,7 @@ from tests.conftest import CHENNAI, COIMBATORE
 
 
 def baseline(client, trip=CHENNAI, headers=None, **extra):
-    body = {"user_id": f"anon-{uuid.uuid4()}", **trip, **extra}
+    body = {**trip, **extra}
     return client.post("/api/v1/trips/baseline", json=body, headers=headers or {})
 
 
@@ -67,8 +68,7 @@ def test_routing_outage_is_an_error_not_an_empty_trip(client, world):
 
 def test_account_trips_follow_the_token(client):
     user_id, headers = signup(client)
-    assert baseline(client, user_id=user_id).status_code == 401  # cannot claim an account without a token
-    trip = baseline(client, headers=headers).json()  # token wins over the claimed anonymous id
+    trip = baseline(client, headers=headers).json()
     assert trip["preference"]["user_id"] == user_id
     url = f"/api/v1/trips/{trip['trip_id']}/selection"
     choice = {"selected_mode": trip["verdict"]["recommended_mode"]}
@@ -214,7 +214,7 @@ def test_history_records_the_figures_in_force_and_counts_only_real_sharing(clien
     _, headers = signup(client)
     data = baseline(client, COIMBATORE, headers=headers).json()
     trip = f"/api/v1/trips/{data['trip_id']}"
-    after = modes_of(client.post(f"{trip}/condition-change").json()["after"]["modes"])
+    after = modes_of(client.post(f"{trip}/condition-change", headers=headers).json()["after"]["modes"])
 
     def pick(mode):
         assert client.post(f"{trip}/selection", json={"selected_mode": mode}, headers=headers).status_code == 200
@@ -230,12 +230,14 @@ def test_history_records_the_figures_in_force_and_counts_only_real_sharing(clien
 
 def test_each_trip_teaches_once_and_changing_your_mind_replaces_it(client):
     def run(picks):
-        data = baseline(client, COIMBATORE).json()
+        _, headers = signup(client)
+        data = baseline(client, COIMBATORE, headers=headers).json()
         best = data["verdict"]["recommended_mode"]
         others = [m for m in data["scores"] if m != best]
         names = {"best": best, "first": others[0], "second": others[1]}
         for pick in picks:
-            result = client.post(f"/api/v1/trips/{data['trip_id']}/selection", json={"selected_mode": names[pick]})
+            url = f"/api/v1/trips/{data['trip_id']}/selection"
+            result = client.post(url, json={"selected_mode": names[pick]}, headers=headers)
         return result.json()["preference"]
 
     direct, wandering = run(["second"]), run(["first", "second", "first", "second"])
@@ -247,10 +249,9 @@ def test_each_trip_teaches_once_and_changing_your_mind_replaces_it(client):
 
 
 def test_a_stated_priority_applies_even_after_the_first_call(client):
-    user = f"anon-{uuid.uuid4()}"
-    assert baseline(client, user_id=user).json()["weights_used"]["time"] == 0.45
-    assert baseline(client, user_id=user, stated_priority="carbon").json()["weights_used"]["carbon"] == 0.7
-    assert baseline(client, user_id=user).json()["weights_used"]["time"] == 0.45
+    assert baseline(client).json()["weights_used"]["time"] == 0.45
+    assert baseline(client, stated_priority="carbon").json()["weights_used"]["carbon"] == 0.7
+    assert baseline(client).json()["weights_used"]["time"] == 0.45
 
 
 def test_a_stored_trip_can_be_reloaded_by_its_owner(client):
@@ -259,7 +260,57 @@ def test_a_stored_trip_can_be_reloaded_by_its_owner(client):
     url = f"/api/v1/trips/{data['trip_id']}"
     first = client.get(url, headers=headers).json()
     assert first["surge"] is None and first["baseline"]["verdict"] == data["verdict"]
-    surge = client.post(f"{url}/condition-change").json()
+    surge = client.post(f"{url}/condition-change", headers=headers).json()
     again = client.get(url, headers=headers).json()
     assert again["surge"] == surge and again["baseline"]["adjustments"] == data["adjustments"]
-    assert client.get(url).status_code == 403
+    assert client.get(url).status_code == 403  # the client's own anonymous token
+
+
+def test_only_the_owner_can_touch_a_trip(client):
+    data = baseline(client).json()
+    trip_id = data["trip_id"]
+    stranger = client.post("/api/v1/auth/anonymous").json()
+    calls = [("get", f"/api/v1/trips/{trip_id}", None),
+             ("post", f"/api/v1/trips/{trip_id}/condition-change", None),
+             ("post", f"/api/v1/trips/{trip_id}/negotiation", None),
+             ("post", f"/api/v1/trips/{trip_id}/cooperation", None),
+             ("post", f"/api/v1/trips/{trip_id}/explanation", {}),
+             ("post", f"/api/v1/trips/{trip_id}/selection", {"selected_mode": "car"}),
+             ("post", "/api/v1/voice/narrate", {"trip_id": trip_id})]
+    for method, url, body in calls:
+        extra = {} if body is None else {"json": body}
+        theirs = client.request(method, url, headers={"Authorization": f"Bearer {stranger['access_token']}"}, **extra)
+        assert theirs.status_code == 403, url
+        assert client.request(method, url, headers={"Authorization": ""}, **extra).status_code == 401, url
+        assert client.request(method, url, **extra).status_code == 200, url
+    for url in ("/api/v1/voice/interpret", "/api/v1/speech/narrate", "/api/v1/trips/baseline"):
+        assert client.post(url, json={}, headers={"Authorization": "Bearer forged"}).status_code == 401, url
+
+
+def test_repeated_sign_ins_are_limited(client, monkeypatch):
+    from app.services import limits
+
+    limited = dataclasses.replace(limits.get_settings(), rate_limit_auth_per_min=3)
+    monkeypatch.setattr(limits, "get_settings", lambda: limited)
+    limits.reset()
+    body = {"identifier": "nobody@x.com", "password": "password123"}
+    codes = [client.post("/api/v1/auth/login", json=body).status_code for _ in range(5)]
+    assert codes == [401, 401, 401, 429, 429]
+    limits.reset()
+
+
+@pytest.mark.parametrize("body", [
+    '"custom_weights": {"time": NaN, "cost": 1, "carbon": 1}',
+    '"custom_weights": {"time": Infinity, "cost": 1, "carbon": 1}',
+    '"aqi": NaN',
+])
+def test_non_finite_numbers_are_refused(client, body):
+    places = ", ".join(f'"{k}": {v}' for k, v in CHENNAI.items())
+    response = client.post("/api/v1/trips/baseline", content=f"{{{places}, {body}}}",
+                           headers={"content-type": "application/json"})
+    assert response.status_code in (400, 422)
+
+
+def test_validation_errors_do_not_echo_the_input(client):
+    response = client.post("/api/v1/auth/signup", json={"identifier": "a@b.com", "password": "s3cr3t", "name": "A"})
+    assert response.status_code == 422 and "s3cr3t" not in response.text

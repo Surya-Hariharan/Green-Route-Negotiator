@@ -35,7 +35,7 @@ const IDLE: Progress = { at: -1, failed: false };
 
 export function useVoiceTripFlow(deviceLocation: Place | null) {
   const recorder = useRecorder();
-  const { userId, speakAloud } = useSession();
+  const { ready, speakAloud } = useSession();
   const [progress, setProgress] = useState<Progress>(IDLE);
   const run = useRef(0);
 
@@ -65,7 +65,7 @@ export function useVoiceTripFlow(deviceLocation: Place | null) {
     try {
       const uri = await recorder.stop();
       if (!uri) throw new Error('Hold the button while you speak.');
-      if (!userId) throw new Error('Still starting up. Try again in a moment.');
+      if (!ready) throw new Error('Still starting up. Try again in a moment.');
 
       step('transcribing');
       const { transcript } = await api.transcribe(uri);
@@ -90,7 +90,6 @@ export function useVoiceTripFlow(deviceLocation: Place | null) {
       step('routing');
       const baseline = await api.baseline({
         ...between(origin, destination),
-        user_id: userId,
         ...(priority && { stated_priority: priority }),
       });
       if (cancelled()) return null;

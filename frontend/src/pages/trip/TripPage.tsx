@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Baseline, Objection, TravelMode } from '@/api/types';
-import { useProfile } from '@/auth/useAuth';
 import { ErrorNote, Loading } from '@/components/Primitives';
 import { LocationInput } from '@/components/map/LocationInput';
 import type { LocationPoint } from '@/lib/places';
@@ -62,7 +61,6 @@ export function TripPage() {
   const state = (useLocation().state ?? {}) as TripState;
   const { baseline, willingToCarpool = true } = state;
   const navigate = useNavigate();
-  const { user } = useProfile();
   const [origin, setOrigin] = useState(state.origin ?? null);
   const [destination, setDestination] = useState(state.destination ?? null);
   const [selected, setSelected] = useState<TravelMode>((baseline?.current_mode as TravelMode) ?? 'car');
@@ -73,7 +71,7 @@ export function TripPage() {
       api.baseline({
         origin_lon: origin!.lon, origin_lat: origin!.lat,
         dest_lon: destination!.lon, dest_lat: destination!.lat,
-        user_id: user.id, current_mode: mode, willing_to_carpool: willingToCarpool,
+        current_mode: mode, willing_to_carpool: willingToCarpool,
       }),
     onSuccess: (data) => {
       trip.surge.reset();

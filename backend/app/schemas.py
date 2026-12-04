@@ -12,11 +12,10 @@ class BaselineRequest(BaseModel):
     origin_lat: float = Field(ge=-90, le=90)
     dest_lon: float = Field(ge=-180, le=180)
     dest_lat: float = Field(ge=-90, le=90)
-    user_id: str = Field(min_length=1, max_length=100)
     current_mode: str | None = None
     stated_priority: str | None = None  # for this trip; takes precedence over learned weights
     custom_weights: dict[str, float] | None = None  # this call only, normalized server-side
-    aqi: float | None = Field(default=None, ge=0)
+    aqi: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     willing_to_carpool: bool = True
 
 
@@ -222,6 +221,12 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: User
+
+
+class AnonymousToken(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user_id: str
 
 
 class ProfileResponse(BaseModel):

@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,10 @@ class ValidationError(GreenRouteError):
 
 class ForbiddenError(GreenRouteError):
     status = 403
+
+
+class RateLimitedError(GreenRouteError):
+    status = 429
 
 
 class TripNotFoundError(GreenRouteError):
@@ -61,6 +66,12 @@ def register_error_handlers(app: FastAPI) -> None:
     def handled(request: Request, exc: GreenRouteError):
         logger.warning("%s on %s: %s", type(exc).__name__, request.url.path, exc)
         return _envelope(type(exc).__name__, str(exc), exc.status)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid(request: Request, exc: RequestValidationError):
+        # The rejected input is not echoed: it may hold a password, or a value JSON cannot represent.
+        detail = [{"type": e["type"], "loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": detail})
 
     @app.exception_handler(Exception)
     def unhandled(request: Request, exc: Exception):

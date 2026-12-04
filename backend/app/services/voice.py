@@ -31,7 +31,7 @@ _DESTINATION_PATTERNS = [
 _PRIORITY_CUES = {
     "speed": r"\b(fastest|quickest|fast as possible|in a hurry|running late|asap)\b",
     "cost": r"\b(cheapest|cheap|save money|low cost|budget|affordable)\b",
-    "carbon": r"\b(greenest|eco|emissions?|carbon|environment(?:ally)?|sustainab)\w*\b",
+    "carbon": r"\b(greenest|eco[ -]?friendly|eco mode|emissions?|carbon|environment(?:al|ally)?|sustainab\w*)\b",
     "balanced": r"\b(balanced|don'?t mind|no preference)\b",
 }
 _TRAILING_NOISE = re.compile(
@@ -57,10 +57,12 @@ def _place_name(raw: object) -> str | None:
 
 def parse_heuristic(transcript: str) -> dict:
     text = transcript.strip().rstrip(".!?")
-    priority = next((k for k, pattern in _PRIORITY_CUES.items() if re.search(pattern, text, re.I)), None)
     match = next((m for p in _DESTINATION_PATTERNS if (m := re.search(p, text, re.I))), None)
     found = match.groupdict() if match else {}
     destination = _place_name(found.get("dest"))
+    # A place name is not a preference: "take me to the Budget Hotel" asks for nothing cheap.
+    wishes = re.sub(re.escape(destination), " ", text, flags=re.I) if destination else text
+    priority = next((k for k, pattern in _PRIORITY_CUES.items() if re.search(pattern, wishes, re.I)), None)
     return {
         "destination_query": destination, "origin_query": _place_name(found.get("origin")), "priority": priority,
         "is_trip_request": destination is not None

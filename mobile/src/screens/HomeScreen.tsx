@@ -76,7 +76,7 @@ function ConnectionTool() {
 
 export function HomeScreen() {
   const navigation = useNavigation<any>();
-  const { user, userId } = useSession();
+  const { user, ready } = useSession();
   const location = useCurrentLocation();
   const [origin, setOrigin] = useState<Place | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
@@ -96,11 +96,11 @@ export function HomeScreen() {
   const open = (params: TripParams) => navigation.navigate('TripWorkspace', params);
 
   async function plan(kind: 'route' | 'demo', from: Place, to: Place, options: Partial<BaselineRequest>) {
-    if (!userId) return;
+    if (!ready) return;
     setLoading(kind);
     setError(null);
     try {
-      const baseline = await api.baseline({ ...between(from, to), ...options, user_id: userId });
+      const baseline = await api.baseline({ ...between(from, to), ...options });
       open({ baseline, origin: from, destination: to, options });
     } catch (failure) {
       setError(messageOf(failure));
@@ -210,7 +210,7 @@ export function HomeScreen() {
             title={loading === 'route' ? 'Finding Optimal Route…' : 'Find Best Route'}
             Icon={ArrowRight}
             loading={loading === 'route'}
-            disabled={!origin || !destination || !userId}
+            disabled={!origin || !destination || !ready}
             onPress={() => void plan('route', origin!, destination!, custom ? { custom_weights: custom } : { stated_priority: priority })}
           />
         </Card>
@@ -248,7 +248,7 @@ export function HomeScreen() {
           variant="glass"
           Icon={ArrowRight}
           loading={loading === 'demo'}
-          disabled={!userId}
+          disabled={!ready}
           onPress={() => void plan('demo', DEMO.origin, DEMO.destination, { current_mode: 'car' })}
         />
       </Section>

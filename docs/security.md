@@ -11,10 +11,17 @@ To report a vulnerability, follow [SECURITY.md](../SECURITY.md).
 
 ## Authorization
 
-- With a token, the acting user is always the token's subject.
-- Without one, callers may use anonymous ids only.
-- Profile, history and impact endpoints require a token and return only the caller's data.
-- Recording a selection on an account's trip requires that account.
+- Every caller needs a token this server signed: an account's, or an anonymous one from `POST /auth/anonymous`
+  (valid for a year).
+- Every trip route, including spoken narration of a trip, acts only on the caller's own trips.
+- Profile, history and impact endpoints require an account and return only its data.
+- Voice and speech endpoints require a token. Audio clips are fetched by their random id.
+
+## Rate limits
+
+Per client address, per minute: 10 for sign-up, login and anonymous tokens; 60 for routes that spend provider quota.
+Counts are in memory and per instance. Behind a reverse proxy, run uvicorn with `--proxy-headers` and
+`--forwarded-allow-ips`, or every user shares the proxy's address.
 
 ## Handling data and secrets
 
@@ -29,10 +36,7 @@ Address these before exposing the service publicly.
 
 | Gap | Risk | Suggested fix |
 |---|---|---|
-| No rate limiting | Password guessing; provider quota abuse | Limit at the proxy or add middleware |
-| Voice, speech and narration endpoints are open | Quota abuse | Require a token or limit per client |
-| Other trip endpoints rely on an unguessable trip id | Anyone holding an id can read or surge that trip | Apply the ownership check |
-| Anonymous ids are self-asserted | One device could train another's anonymous weights | Issue signed anonymous tokens |
+| Anyone may request anonymous tokens | Quota abuse from many addresses | Require an account for paid features, or app attestation |
 | Weather provider uses plain HTTP | API key visible in transit | Use a plan with HTTPS |
 | Web token in `localStorage` | Exposed by any script injection | `HttpOnly` cookie plus CSRF protection |
 | No email or phone verification, no password reset | Account squatting, lock-out | Add a verification provider |

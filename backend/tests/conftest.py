@@ -10,7 +10,7 @@ import pytest
 os.environ.update(
     SQLITE_DB_PATH=os.path.join(tempfile.mkdtemp(), "test.db"),
     GOOGLE_MAPS_API_KEY="fake-key", WEATHERSTACK_API_KEY="fake-weather", JWT_SECRET="t" * 40,
-    GROQ_API_KEY="", ELEVENLABS_API_KEY="",
+    GROQ_API_KEY="", ELEVENLABS_API_KEY="", RATE_LIMIT_AUTH_PER_MIN="0", RATE_LIMIT_PROVIDER_PER_MIN="0",
 )
 for name, value in (("ORIGIN_LON", "76.9605"), ("ORIGIN_LAT", "10.9955"),
                     ("DEST_LON", "76.9735"), ("DEST_LAT", "11.0070")):
@@ -80,4 +80,6 @@ def client(world):
     from app.main import app
 
     with TestClient(app, raise_server_exceptions=False) as test_client:
+        token = test_client.post("/api/v1/auth/anonymous").json()["access_token"]
+        test_client.headers["Authorization"] = f"Bearer {token}"  # a test's own headers take precedence
         yield test_client

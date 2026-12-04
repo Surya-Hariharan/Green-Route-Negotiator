@@ -1,50 +1,50 @@
+"""Trip planning and what follows from it. Every route acts only on the caller's own trips."""
+
 from fastapi import APIRouter, Depends, Query
 
-from app import db, schemas
-from app.auth import acting_user_id, optional_user, require_owner
-from app.services import cooperation, llm, trips
+from app import schemas
+from app.auth import caller, own_trip
+from app.core.models import Trip
+from app.services import cooperation, limits, llm, trips
 
 router = APIRouter(prefix="/api/v1/trips", tags=["trips"])
+_LIMITED = [Depends(limits.provider)]
 
 
-@router.post("/baseline", response_model=schemas.BaselineResponse)
-async def baseline(body: schemas.BaselineRequest, user: schemas.User | None = Depends(optional_user)):
-    return await trips.evaluate_baseline(body, acting_user_id(body.user_id, user))
+@router.post("/baseline", response_model=schemas.BaselineResponse, dependencies=_LIMITED)
+async def baseline(body: schemas.BaselineRequest, user_id: str = Depends(caller)):
+    return await trips.evaluate_baseline(body, user_id)
 
 
 @router.get("/{trip_id}", response_model=schemas.TripResponse)
-def stored(trip_id: str, user: schemas.User | None = Depends(optional_user)):
-    trip = db.get_trip(trip_id)
-    require_owner(trip.user_id, user)
+def stored(trip: Trip = Depends(own_trip)):
     return trips.snapshot(trip)
 
 
 @router.post("/{trip_id}/selection", response_model=schemas.SelectionResponse)
-def selection(trip_id: str, body: schemas.SelectionRequest, user: schemas.User | None = Depends(optional_user)):
-    trip = db.get_trip(trip_id)
-    require_owner(trip.user_id, user)
+def selection(body: schemas.SelectionRequest, trip: Trip = Depends(own_trip)):
     return trips.record_selection(trip, body)
 
 
 @router.post("/{trip_id}/condition-change", response_model=schemas.ConditionChangeResponse)
-def condition_change(trip_id: str):
-    return trips.change_conditions(db.get_trip(trip_id))
+def condition_change(trip: Trip = Depends(own_trip)):
+    return trips.change_conditions(trip)
 
 
-@router.post("/{trip_id}/negotiation", response_model=schemas.NegotiationResponse)
-async def negotiation(trip_id: str):
-    return await trips.run_negotiation(db.get_trip(trip_id))
+@router.post("/{trip_id}/negotiation", response_model=schemas.NegotiationResponse, dependencies=_LIMITED)
+async def negotiation(trip: Trip = Depends(own_trip)):
+    return await trips.run_negotiation(trip)
 
 
-@router.post("/{trip_id}/cooperation", response_model=schemas.CooperationResponse)
+@router.post("/{trip_id}/cooperation", response_model=schemas.CooperationResponse, dependencies=_LIMITED)
 async def find_cooperation(
-    trip_id: str, departure_hour: float = Query(cooperation.DEFAULT_DEPARTURE_HOUR, ge=0, le=24)
+    trip: Trip = Depends(own_trip),
+    departure_hour: float = Query(cooperation.DEFAULT_DEPARTURE_HOUR, ge=0, le=24),
 ):
-    return await cooperation.find_cooperation(db.get_trip(trip_id), departure_hour)
+    return await cooperation.find_cooperation(trip, departure_hour)
 
 
-@router.post("/{trip_id}/explanation", response_model=schemas.ExplanationResponse)
-async def explanation(trip_id: str, body: schemas.ExplanationRequest | None = None):
+@router.post("/{trip_id}/explanation", response_model=schemas.ExplanationResponse, dependencies=_LIMITED)
+async def explanation(body: schemas.ExplanationRequest | None = None, trip: Trip = Depends(own_trip)):
     body = body or schemas.ExplanationRequest()
-    facts = trips.explanation_facts(db.get_trip(trip_id))
-    return await llm.explain(facts, body.objection_category, body.objection_text)
+    return await llm.explain(trips.explanation_facts(trip), body.objection_category, body.objection_text)

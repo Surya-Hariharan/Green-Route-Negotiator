@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import uuid
 
 from app import db, schemas
@@ -30,7 +31,7 @@ def _check_baseline(body: schemas.BaselineRequest) -> dict[str, float] | None:
         raise ValidationError(f"custom_weights is missing keys: {missing}")
     weights = {k: body.custom_weights[k] for k in keys}
     total = sum(weights.values())
-    if min(weights.values()) < 0 or total <= 0:
+    if not all(map(math.isfinite, weights.values())) or min(weights.values()) < 0 or total <= 0:
         raise ValidationError("custom_weights must be non-negative and sum to a positive value")
     return {k: v / total for k, v in weights.items()}
 
@@ -149,6 +150,7 @@ def explanation_facts(trip: Trip) -> dict:
         "decision": verdict.decision, "current_mode": verdict.current_mode,
         "recommended_mode": verdict.recommended_mode, "score_advantage": None, "time_saved_min": None,
         "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surge is not None,
+        "blocked": list(verdict.blocked),
         "limitations": [f"{llm.label(m)} is ruled out because of {cause}." for m, cause in verdict.blocked.items()],
     }
     if verdict.gate_check:

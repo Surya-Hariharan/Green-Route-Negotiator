@@ -2,7 +2,7 @@
 
 Base path `/api/v1`. JSON unless stated. The running server publishes the full OpenAPI schema at `/docs`.
 
-**Auth:** `Authorization: Bearer <token>`. Marked below as *required*, *optional* or *none*.
+**Auth:** `Authorization: Bearer <token>`. Marked below as *token* (account or anonymous), *account* or *none*.
 
 ## Health
 
@@ -14,13 +14,14 @@ Base path `/api/v1`. JSON unless stated. The running server publishes the full O
 
 | Method | Path | Auth | Body → response |
 |---|---|---|---|
+| POST | `/auth/anonymous` | none | → `{access_token, token_type, user_id}` |
 | POST | `/auth/signup` | none | `{identifier, password, name, location?, personality_tag?}` → token |
 | POST | `/auth/login` | none | `{identifier, password}` → token |
-| GET | `/users/me` | required | → `{user, impact}` |
-| PUT | `/users/me` | required | any of `name, location, personality_tag, preferred_modes, avatar_base64` → `{user, impact}` |
-| GET | `/users/me/history` | required | → latest 20 journeys |
-| GET | `/users/me/impact` | required | → totals and a 7-day trajectory |
-| GET | `/users/me/preference` | required | → weights, `trip_count`, `has_learned` |
+| GET | `/users/me` | account | → `{user, impact}` |
+| PUT | `/users/me` | account | any of `name, location, personality_tag, preferred_modes, avatar_base64` → `{user, impact}` |
+| GET | `/users/me/history` | account | → latest 20 journeys |
+| GET | `/users/me/impact` | account | → totals and a 7-day trajectory |
+| GET | `/users/me/preference` | account | → weights, `trip_count`, `has_learned` |
 
 `identifier` is an email address or phone number. Passwords are 8–72 characters.
 Token response: `{access_token, token_type, user}`.
@@ -31,13 +32,15 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a 
 
 | Method | Path | Auth |
 |---|---|---|
-| POST | `/trips/baseline` | optional |
-| GET | `/trips/{trip_id}` | optional; required for an account's trip |
-| POST | `/trips/{trip_id}/selection` | optional; required for an account's trip |
-| POST | `/trips/{trip_id}/condition-change` | none |
-| POST | `/trips/{trip_id}/negotiation` | none |
-| POST | `/trips/{trip_id}/explanation` | none |
-| POST | `/trips/{trip_id}/cooperation?departure_hour=8.5` | none |
+| POST | `/trips/baseline` | token |
+| GET | `/trips/{trip_id}` | token |
+| POST | `/trips/{trip_id}/selection` | token |
+| POST | `/trips/{trip_id}/condition-change` | token |
+| POST | `/trips/{trip_id}/negotiation` | token |
+| POST | `/trips/{trip_id}/explanation` | token |
+| POST | `/trips/{trip_id}/cooperation?departure_hour=8.5` | token |
+
+A trip belongs to whoever planned it; anyone else gets `403`.
 
 ### Baseline
 
@@ -45,7 +48,6 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a 
 {
   "origin_lon": 76.9605, "origin_lat": 10.9955,
   "dest_lon": 76.9735, "dest_lat": 11.007,
-  "user_id": "anon_abc123",
   "current_mode": "car",
   "stated_priority": "balanced",
   "custom_weights": {"time": 45, "cost": 30, "carbon": 25},
@@ -54,8 +56,7 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a 
 }
 ```
 
-The first five fields are required. With a token, the account id replaces `user_id`; without one, ids beginning `usr_`
-are refused.
+The four coordinates are required. The trip belongs to the token's subject.
 
 Response: `trip_id, current_mode, verdict, modes[], raw_modes[], scores{}, assessments[], excluded{}, adjustments, weather, aqi,
 preference, weights_used`. Each mode has `distance_km, duration_min, estimated_cost_inr, estimated_carbon_g, available,
@@ -102,7 +103,7 @@ unsupported_constraint`.
 | POST | `/voice/narrate` | `{trip_id, destination_label?, spoken_priority?}` → `{script, speech_url, provider}` |
 | GET | `/voice/speech/{clip_id}` | → `audio/mpeg`, available for 10 minutes |
 
-All are unauthenticated.
+`/speech/status` and clip downloads need no token; the others do.
 
 ## Errors
 
@@ -117,6 +118,7 @@ All are unauthenticated.
 | `ValidationError` | 400 |
 | `ForbiddenError` | 403 |
 | `TripNotFoundError`, `ClipNotFoundError` | 404 |
+| `RateLimitedError` | 429 |
 | `DecisionFailureError` | 500 |
 | `RoutingUnavailableError`, `SpeechProviderFailureError`, `VoiceProviderFailureError` | 502 |
 | `SpeechUnavailableError` | 503 |

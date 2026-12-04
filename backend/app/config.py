@@ -21,6 +21,8 @@ class Settings:
     db_path: str
     jwt_secret: str
     jwt_ttl_seconds: int
+    rate_limit_auth_per_min: int
+    rate_limit_provider_per_min: int
     google_maps_api_key: str | None
     weatherstack_api_key: str | None
     groq_api_key: str | None
@@ -62,6 +64,8 @@ def get_settings() -> Settings:
         db_path=str(db_path if db_path.is_absolute() else BACKEND_DIR / db_path),
         jwt_secret=secret,
         jwt_ttl_seconds=int(_env("JWT_TTL_SECONDS", str(7 * 24 * 3600))),
+        rate_limit_auth_per_min=int(_env("RATE_LIMIT_AUTH_PER_MIN", "10")),
+        rate_limit_provider_per_min=int(_env("RATE_LIMIT_PROVIDER_PER_MIN", "60")),
         google_maps_api_key=_env("GOOGLE_MAPS_API_KEY") or None,
         weatherstack_api_key=_env("WEATHERSTACK_API_KEY") or None,
         groq_api_key=_env("GROQ_API_KEY") or None,

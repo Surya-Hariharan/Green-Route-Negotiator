@@ -44,7 +44,6 @@ export interface BaselineRequest {
   origin_lat: number;
   dest_lon: number;
   dest_lat: number;
-  user_id: string;
   current_mode?: TravelMode;
   stated_priority?: Priority;
   custom_weights?: Weights;

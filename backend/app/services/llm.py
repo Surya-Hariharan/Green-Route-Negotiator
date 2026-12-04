@@ -61,11 +61,43 @@ def label(mode: str | None) -> str:
 
 # --- explanation -------------------------------------------------------------------------------
 
-_EXPLAIN_SYSTEM = """You explain GreenRoute's mobility decision. A deterministic engine has ALREADY computed the \
-metrics, scores and decision (SWITCH, STAY, or RECOMMEND). Explain it in 2-3 plain sentences, or answer the \
-user's objection using only the given facts. Never calculate, invent or adjust a number; every number must be \
-one given to you or a rounding of it. Never change the decision. Never claim simulated traffic is live. If the \
-user raises a factor not in the facts, say it is outside the current model. Echo the decision exactly."""
+_PLACEHOLDER_RULE = """Never write a digit or a number in words. To quote a figure, write its placeholder exactly, \
+for example {car.duration_min}; the server fills it in. Use only the placeholders listed."""
+_EXPLAIN_SYSTEM = f"""You explain GreenRoute's mobility decision. A deterministic engine has ALREADY computed the \
+figures and the decision (SWITCH, STAY, or RECOMMEND). Explain it in 2-3 plain sentences, or answer the user's \
+objection using only the given facts. Mention only the modes named in the facts. Never change the decision. Never \
+claim simulated traffic is live. If the user raises a factor not in the facts, say it is outside the current model. \
+{_PLACEHOLDER_RULE}"""
+_SAVINGS = (("time_saved_min", "time_added_min"), ("cost_saved_inr", "cost_added_inr"),
+            ("carbon_saved_g", "carbon_added_g"))
+
+
+def _figures(f: dict) -> dict[str, float]:
+    """What may be quoted. A negative saving is offered as an addition, so it cannot read as "saves -12"."""
+    out = {}
+    if f["score_advantage"] is not None:
+        out["score_advantage"] = f["score_advantage"]
+    for saved, added in _SAVINGS:
+        if value := f[saved]:
+            out[saved if value > 0 else added] = abs(value)
+    return out
+
+
+def _trade_off(f: dict) -> str:
+    figures = _figures(f)
+    wording = {"time_saved_min": "{:g} minutes", "cost_saved_inr": "Rs{:g}", "carbon_saved_g": "{:g}g CO2",
+               "time_added_min": "takes {:g} minutes longer", "cost_added_inr": "costs Rs{:g} more",
+               "carbon_added_g": "emits {:g}g more CO2"}
+    saved = [wording[k].format(figures[k]) for k, _ in _SAVINGS if k in figures]
+    added = [wording[k].format(figures[k]) for _, k in _SAVINGS if k in figures]
+    text = f"it saves {_listed(saved)}" if saved else "it has the better score"
+    return f"{text}, though it {_listed([a for a in added])}" if added else text
+
+
+def _listed(items: list[str]) -> str:
+    if len(items) < 3:
+        return " and ".join(items)
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
 
 
 def _summary(f: dict) -> str:
@@ -73,9 +105,8 @@ def _summary(f: dict) -> str:
         return (f"{label(f['recommended_mode'])} is the recommended mode for this trip: it has the best "
                 "score, which weighs time, cost, and carbon using your preference weights.")
     if f["decision"] == "SWITCH":
-        return (f"Switching to {label(f['recommended_mode'])} is recommended: it saves {f['time_saved_min']:g} "
-                f"minutes, Rs{f['cost_saved_inr']:g}, and {f['carbon_saved_g']:g}g CO2 compared to staying with "
-                f"{label(f['current_mode'])}, under the current conditions.")
+        return (f"Switching to {label(f['recommended_mode'])} is recommended: compared with staying with "
+                f"{label(f['current_mode'])} under the current conditions, {_trade_off(f)}.")
     return (f"Staying with {label(f['current_mode'])} is recommended -- no alternative meets both the "
             "score-advantage and minimum-savings thresholds under the current conditions.")
 
@@ -91,6 +122,10 @@ def _reason(f: dict) -> str:
     return reason + " than the next-best mode considered for this trip."
 
 
+def _limitations(f: dict) -> list[str]:
+    return list(f["limitations"]) + ([TRAFFIC_DISCLOSURE] if f["is_simulated"] else [])
+
+
 def _fallback_explanation(f: dict, category: str | None, text: str | None) -> ExplanationResponse:
     answers = {
         "what_changed": (
@@ -100,12 +135,12 @@ def _fallback_explanation(f: dict, category: str | None, text: str | None) -> Ex
         "is_traffic_real": TRAFFIC_DISCLOSURE,
         "are_emissions_exact": "Carbon figures are estimates from sourced per-km factors, not vehicle measurements.",
         "why_this_mode": _reason(f),
-        "unsupported_constraint": f'"{text}" is not represented in the current model, so the decision ignores it.',
+        "unsupported_constraint": (f'"{text}"' if text else "That factor")
+        + " is not represented in the current model, so the decision ignores it.",
     }
-    limitations = list(f["limitations"]) + ([TRAFFIC_DISCLOSURE] if f["is_simulated"] else [])
     return ExplanationResponse(
         summary=answers.get(category) or _summary(f), reason=_reason(f), decision=f["decision"],
-        limitations=limitations, confidence_note="Generated by the deterministic fallback template, not the LLM.",
+        limitations=_limitations(f), confidence_note="Generated by the deterministic fallback template, not the LLM.",
         provider="deterministic-fallback",
     )
 
@@ -114,36 +149,43 @@ async def explain(f: dict, category: str | None, text: str | None) -> Explanatio
     """`f` holds the computed facts; see services.trips.explanation_facts."""
     if f["current_mode"] == "two_wheeler" or f["recommended_mode"] == "two_wheeler":
         f = {**f, "limitations": [*f["limitations"], _TWO_WHEELER_LIMITATION]}
-    prompt = f"Computed facts (the only numbers you may use): {f}\n\n"
+    figures = _figures(f)
+    modes = {f["current_mode"], f["recommended_mode"], *f["blocked"]}
+    prompt = (f"Decision: {f['decision']}\nCurrent mode: {label(f['current_mode'])}\n"
+              f"Recommended mode: {label(f['recommended_mode'])}\nNotes: {_limitations(f)}\n"
+              f"Placeholders and their values: { {f'{{{k}}}': v for k, v in figures.items()} }\n\n")
     if category == "unsupported_constraint" and text:
         prompt += f'The user raised: "{text}". It is not in the facts; say so plainly.'
     elif category:
         prompt += f"Answer the user's '{category}' question using only the facts."
     else:
         prompt += f'Explain why the decision is "{f["decision"]}".'
-    string = {"type": "string"}
-    schema = _object(summary=string, reason=string, decision={"type": "string", "enum": [f["decision"]]},
-                     limitations={"type": "array", "items": string, "maxItems": 5}, confidence_note=string)
+    schema = _object(summary={"type": "string"}, reason={"type": "string"},
+                     decision={"type": "string", "enum": [f["decision"]]})
     try:
         args = await call_tool(get_settings().groq_model_explanation, _EXPLAIN_SYSTEM, prompt,
                                "submit_explanation", schema, 0.1)
-        output = ExplanationResponse(**args, provider="groq")
-        numbers = [f[k] for k in ("score_advantage", "time_saved_min", "cost_saved_inr", "carbon_saved_g")]
-        guardrails.validate_explanation(output, f["decision"], numbers)
-        return output
-    except (LLMFailureError, ValueError, TypeError) as exc:
+        if args.get("decision") != f["decision"]:
+            raise guardrails.GuardrailError(f"explanation says {args.get('decision')!r}, not {f['decision']!r}")
+        return ExplanationResponse(
+            summary=guardrails.render(args.get("summary"), figures, modes),
+            reason=guardrails.render(args.get("reason"), figures, modes),
+            decision=f["decision"], limitations=_limitations(f),
+            confidence_note="Narrated by a language model; the server filled in every figure.", provider="groq",
+        )
+    except (LLMFailureError, ValueError, TypeError, AttributeError) as exc:
         logger.warning("explanation falling back: %s", exc)
         return _fallback_explanation(f, category, text)
 
 
 # --- agent negotiation -------------------------------------------------------------------------
 
-_VOICES = """The 4 agents: speed (shortest door-to-door duration_min), cost (lowest estimated_cost_inr), carbon \
+_VOICES = f"""The 4 agents: speed (shortest door-to-door duration_min), cost (lowest estimated_cost_inr), carbon \
 (lowest estimated_carbon_g), conditions (rain and air quality; it may rule modes out). Each agent's position is \
-already fixed; never argue for another mode. Use only numbers given exactly. 1-2 sentences each."""
-_COORDINATOR_SYSTEM = """You are the Coordinator. A deterministic engine has ALREADY chosen the winner. Narrate \
-why in 2-3 sentences using only given numbers. Never pick or imply a different winner, even if another mode scores \
-higher. Echo computed_winner."""
+already fixed. Each message mentions only that agent's mode and the winner (the conditions agent may also name \
+ruled-out modes). 1-2 sentences each. {_PLACEHOLDER_RULE}"""
+_COORDINATOR_SYSTEM = f"""You are the Coordinator. A deterministic engine has ALREADY chosen the winner. Narrate \
+why in 2-3 sentences. Mention no mode except the winner, even if another scores higher. {_PLACEHOLDER_RULE}"""
 _VERDICT_BASIS = {
     "RECOMMEND": "the winner has the best score for the traveller's weights",
     "SWITCH": "the traveller should switch to the winner because it clears both switch gates",
@@ -215,74 +257,94 @@ def _fallback_negotiation(modes: dict, evaluation: Evaluation, context: Conditio
         winner=winner, summary=f"After two rounds, {basis}.", provider="deterministic-fallback"))
 
 
-async def _panel_round(number: int, positions: dict, facts: str) -> list[AgentArgument]:
+async def _panel_round(task: str, facts: str) -> dict[str, str]:
     fields = {"agent": {"type": "string", "enum": list(AGENT_ROLES)}, "message": {"type": "string"}}
-    if number == 2:
-        fields["stance"] = {"type": "string", "enum": ["concede", "rebut"]}
     schema = _object(arguments={"type": "array", "items": _object(**fields), "minItems": 4, "maxItems": 4})
-    task = "Give each agent's opening argument." if number == 1 else "Each agent now concedes or rebuts."
     args = await call_tool(get_settings().groq_model_negotiation, f"You simulate a negotiation panel. {_VOICES}",
                            f"{facts}\n\n{task}", "submit_arguments", schema, 0.3)
-    return [AgentArgument(**raw, round=number, mode_advocated=positions[raw["agent"]])
-            for raw in args["arguments"]]
+    return guardrails.panel(args.get("arguments"))
 
 
 async def _groq_negotiation(modes: dict, evaluation: Evaluation, context: Conditions) -> Transcript:
     verdict = evaluation.verdict
     winner = verdict.recommended_mode
-    table = {k: {field: getattr(m, field) for field, _ in _FIGURE.values()} for k, m in modes.items()}
     positions = {a.agent: a.advocates for a in evaluation.assessments}
-    facts = (f"Modes: {table}\nWeather: {context.weather}\nAir quality index: {context.aqi}\n"
-             f"Ruled out: {verdict.blocked}\nFixed positions: {positions}")
-    first = await _panel_round(1, positions, facts)
+    values = {f"{k}.{field}": getattr(m, field) for k, m in modes.items() for field, _ in _FIGURE.values()}
+    if context.weather:
+        values["temp_c"] = context.weather["temp_c"]
+    if context.aqi is not None:
+        values["aqi"] = context.aqi
+    facts = (f"Placeholders and their values: { {f'{{{k}}}': v for k, v in values.items()} }\n"
+             f"Raining: {bool(context.weather and context.weather.get('is_raining'))}\n"
+             f"Ruled out: {verdict.blocked}\nFixed positions: {positions}\nWinner: {winner}")
+
+    def arguments(number: int, messages: dict[str, str]) -> list[AgentArgument]:
+        out = []
+        for agent in AGENT_ROLES:
+            mode = positions[agent]
+            allowed = {mode, winner} | (set(verdict.blocked) if agent == "conditions" else set())
+            quotable = {k: v for k, v in values.items() if "." not in k or k.split(".")[0] in allowed}
+            stance = None if number == 1 else ("rebut" if mode == winner else "concede")
+            out.append(AgentArgument(agent=agent, round=number, mode_advocated=mode, stance=stance,
+                                     message=guardrails.render(messages[agent], quotable, allowed)))
+        return out
+
+    first = arguments(1, await _panel_round("Give each agent's opening argument.", facts))
     said = "\n".join(f"- {a.agent} ({a.mode_advocated}): {a.message}" for a in first)
-    second = await _panel_round(2, positions, f"{facts}\nRound 1:\n{said}")
-    said += "\n" + "\n".join(f"- {a.agent} [{a.stance}]: {a.message}" for a in second)
+    second = arguments(2, await _panel_round(
+        "Each agent now holds its position if its mode is the winner, and otherwise concedes.",
+        f"{facts}\nRound 1:\n{said}"))
     args = await call_tool(
         get_settings().groq_model_negotiation, _COORDINATOR_SYSTEM,
-        f"{facts}\ncomputed_winner: {winner}\nBasis: {_VERDICT_BASIS[verdict.decision]}\nTranscript:\n{said}",
-        "submit_summary",
+        f"{facts}\ncomputed_winner: {winner}\nBasis: {_VERDICT_BASIS[verdict.decision]}", "submit_summary",
         _object(winner={"type": "string", "enum": list(modes)}, summary={"type": "string"}), 0.1,
     )
+    if args.get("winner") != winner:
+        raise guardrails.GuardrailError(f"coordinator declared {args.get('winner')!r}, computed {winner!r}")
+    quotable = {k: v for k, v in values.items() if "." not in k or k.split(".")[0] == winner}
+    summary = guardrails.render(args.get("summary"), quotable, {winner})
     return Transcript(round_1=first, round_2=second,
-                      coordinator=CoordinatorNarration(**args, provider="groq"))
+                      coordinator=CoordinatorNarration(winner=winner, summary=summary, provider="groq"))
 
 
 async def negotiate(modes: dict, evaluation: Evaluation, context: Conditions) -> Transcript:
     """`modes` are the allowed ones; positions and the winner come from the evaluation."""
     try:
-        transcript = await asyncio.wait_for(_groq_negotiation(modes, evaluation, context), _PANEL_TIMEOUT_S)
-        guardrails.validate_transcript(transcript, modes, evaluation, context)
-        return transcript
-    except (LLMFailureError, TimeoutError, ValueError, TypeError, KeyError) as exc:
+        return await asyncio.wait_for(_groq_negotiation(modes, evaluation, context), _PANEL_TIMEOUT_S)
+    except (LLMFailureError, TimeoutError, ValueError, TypeError, KeyError, AttributeError) as exc:
         logger.warning("negotiation falling back: %s", exc)
         return _fallback_negotiation(modes, evaluation, context)
 
 
 # --- traveller-to-traveller mediation ----------------------------------------------------------
 
-_MEDIATOR_SYSTEM = """You mediate a rideshare between two travellers. Propose a short, fair deal that respects \
-both. Do not mention coordinates."""
+_MEDIATOR_SYSTEM = f"""You mediate a rideshare between two travellers. Propose a short, fair deal that respects \
+both. {_PLACEHOLDER_RULE}"""
 
 
 async def mediate(candidate, departure_hour: float) -> TravelerNegotiation:
     string = {"type": "string"}
+    values = {"walk_m": candidate.estimated_walk_m, "user_saving_inr": candidate.estimated_user_cost_saving_inr,
+              "commuter_saving_inr": candidate.estimated_commuter_cost_saving_inr}
     try:
         args = await call_tool(
             get_settings().groq_model_negotiation, _MEDIATOR_SYSTEM,
             f"Traveller A departs at hour {departure_hour:g}. Traveller B is {candidate.commuter_name} "
             f"({candidate.commuter_mode}). Cooperation: {candidate.cooperation_type}. "
-            f"Meeting point: {candidate.meeting_point_label}. Walk: {candidate.estimated_walk_m:g} m.",
+            f"Meeting point: {candidate.meeting_point_label}.\n"
+            f"Placeholders and their values: { {f'{{{k}}}': v for k, v in values.items()} }",
             "submit_deal", _object(user_position=string, commuter_position=string, mediator_deal=string,
                                    deal_reached={"type": "boolean"}), 0.4,
         )
-        return TravelerNegotiation(**args)
-    except (LLMFailureError, ValueError, TypeError) as exc:
+        texts = {k: guardrails.render(args.get(k), values)
+                 for k in ("user_position", "commuter_position", "mediator_deal")}
+        return TravelerNegotiation(**texts, deal_reached=args.get("deal_reached"))
+    except (LLMFailureError, ValueError, TypeError, AttributeError) as exc:
         logger.info("mediation falling back: %s", exc)
     deal = {
         "shared_ride": f"Full journey shared. Meet at {candidate.meeting_point_label}.",
         "shared_first_leg": f"Share the ride to {candidate.split_point_label}, then split.",
-        "relay": f"Share the ride to {candidate.relay_hub_label}. {candidate.commuter_name} continues by "
+        "relay": f"Share the ride to {candidate.relay_hub_label}, then continue by "
                  f"{candidate.relay_last_mile_mode}.",
     }[candidate.cooperation_type]
     return TravelerNegotiation(

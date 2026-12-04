@@ -141,7 +141,7 @@ export type Objection = keyof typeof OBJECTIONS;
 
 export interface BaselineRequest {
   origin_lon: number; origin_lat: number; dest_lon: number; dest_lat: number;
-  user_id: string; current_mode?: TravelMode; willing_to_carpool?: boolean;
+  current_mode?: TravelMode; willing_to_carpool?: boolean;
 }
 export interface SelectionRequest {
   selected_mode: TravelMode;

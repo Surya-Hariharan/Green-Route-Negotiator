@@ -2,7 +2,6 @@ import { Link, useNavigate } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, Car, Clock, Fuel, Leaf, MessageSquareText, Scale } from 'lucide-react';
 import { api } from '@/api/client';
-import { useProfile } from '@/auth/useAuth';
 import { ErrorNote } from '@/components/Primitives';
 import { DEMO_TRIP } from '@/lib/places';
 import type { TripState } from '@/pages/trip/TripPage';
@@ -22,13 +21,12 @@ const HEADLINE = 'text-4xl font-extrabold leading-[1.08] tracking-[0.03em] drop-
 
 export function HomePage() {
   const navigate = useNavigate();
-  const { user } = useProfile();
   const { origin, destination, approxDistanceKm } = DEMO_TRIP;
   const demo = useMutation({
     mutationFn: () =>
       api.baseline({
         origin_lon: origin.lon, origin_lat: origin.lat, dest_lon: destination.lon, dest_lat: destination.lat,
-        current_mode: 'car', user_id: user.id,
+        current_mode: 'car',
       }),
     onSuccess: (baseline) => {
       const state: TripState = { baseline, origin, destination };

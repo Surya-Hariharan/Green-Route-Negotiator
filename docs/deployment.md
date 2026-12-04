@@ -9,7 +9,9 @@ No hosting configuration is included yet, and these steps have not been exercise
 | Variable | Default | Purpose |
 |---|---|---|
 | `JWT_SECRET` | random per run | **Required in production.** 32+ random characters |
-| `JWT_TTL_SECONDS` | 604800 | Token lifetime |
+| `JWT_TTL_SECONDS` | 604800 | Account token lifetime |
+| `RATE_LIMIT_AUTH_PER_MIN` | 10 | Sign-in and anonymous tokens per address; 0 is off |
+| `RATE_LIMIT_PROVIDER_PER_MIN` | 60 | Provider-backed routes per address; see [security](security.md#rate-limits) |
 | `GOOGLE_MAPS_API_KEY` | – | Routing and geocoding |
 | `WEATHERSTACK_API_KEY` | – | Weather |
 | `GROQ_API_KEY` | – | Narration and voice intent |
