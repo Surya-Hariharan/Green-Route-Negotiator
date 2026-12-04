@@ -152,17 +152,6 @@ Offer a car or two-wheeler seat, or ask for one that fits your trip. Riders see 
 </table>
 </details>
 
-<details>
-<summary><b>📱 On a phone-sized screen</b> (click to open)</summary>
-<br>
-<p align="center">
-<img src="assets/screenshots/phone-home.jpg" alt="Home page at phone width" width="22%">
-<img src="assets/screenshots/phone-planner.jpg" alt="Planner at phone width" width="22%">
-<img src="assets/screenshots/phone-agents.jpg" alt="Agent debate at phone width" width="22%">
-</p>
-<p align="center"><i>These are the responsive web app. There is also a native <a href="docs/mobile.md">Expo app</a> with hold-to-talk voice planning.</i></p>
-</details>
-
 ---
 
 ## 🧠 How it decides
