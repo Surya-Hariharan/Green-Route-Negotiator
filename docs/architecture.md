@@ -38,7 +38,7 @@ flowchart LR
 | SQLite | No infrastructure to run | One server instance |
 | Trips stored as one JSON document | A trip is always read and written whole | Not queryable by field |
 | No shared package between web and mobile | Sharing needs workspace and Metro setup for little code | API types exist twice; change both with the backend |
-| Surge scales the stored car route | Comparable before and after, no extra routing call | Does not model rerouting |
+| Surge scales the stored road routes | Comparable before and after, no extra routing call | Does not model rerouting |
 
 ## Simulated data
 

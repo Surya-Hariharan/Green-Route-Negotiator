@@ -43,7 +43,7 @@ interface ComparisonProps {
 export function Comparison({ modes, scores, recommended, blocked, selected, onSelect }: ComparisonProps) {
   return (
     <Section title="ROUTE COMPARISON" aside={fmt.km(modes.find((m) => m.mode === selected)?.distance_km)}>
-      {MODE_IDS.map((id) => {
+      {MODE_IDS.filter((id) => id !== 'shared_car' || modes.some((m) => m.mode === id)).map((id) => {
         const { label, Icon } = MODES[id];
         const metrics = modes.find((m) => m.mode === id);
         const penalty = scores[id]?.penalty;

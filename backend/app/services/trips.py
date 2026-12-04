@@ -5,18 +5,16 @@ import json
 import uuid
 
 from app import db, schemas
-from app.core.adjust import apply_agent_adjustments, apply_carpool_discount, enrich
+from app.core import learning, scenarios
+from app.core.adjust import enrich
 from app.core.coordinator import judge_baseline, judge_change
-from app.core.models import PRESETS, TRACKED_MODES, Conditions, Trip
-from app.core.options import scale_ride, total_minutes
+from app.core.models import PRESETS, TRACKED_MODES, Conditions, Trip, UserPreference
 from app.errors import DecisionFailureError, ValidationError
 from app.services import cooperation, llm, routing
 from app.services.external import current_weather
 
-SURGE_MULTIPLIER = 1.5
 _LONG_TRIP_KM = 50.0
-_ECO_SCORE = {"cycling": 100.0, "metro": 95.0, "bus": 90.0, "two_wheeler": 80.0, "car": 55.0}
-_CARPOOL_ECO_SCORE = 75.0
+_ECO_SCORE = {"cycling": 100.0, "metro": 95.0, "bus": 90.0, "two_wheeler": 80.0, "shared_car": 75.0, "car": 55.0}
 
 
 def _check_baseline(body: schemas.BaselineRequest) -> dict[str, float] | None:
@@ -49,8 +47,9 @@ async def _with_destination_weather(weather: dict | None, destination) -> dict |
 async def evaluate_baseline(body: schemas.BaselineRequest, user_id: str) -> schemas.BaselineResponse:
     custom = _check_baseline(body)
     origin, destination = (body.origin_lon, body.origin_lat), (body.dest_lon, body.dest_lat)
-    preference = db.get_or_create_preference(user_id, body.stated_priority)
-    weights = custom or preference.as_weights()
+    preference = db.get_preference(user_id)
+    stated = learning.preset(body.stated_priority) if body.stated_priority else None
+    weights = custom or stated or preference.as_weights()
 
     # Weather for the origin is fetched alongside routing; long trips add one destination lookup.
     routes, weather = await asyncio.gather(routing.route_all_modes(origin, destination), current_weather(origin))
@@ -58,100 +57,89 @@ async def evaluate_baseline(body: schemas.BaselineRequest, user_id: str) -> sche
     if (raw["car"].distance_km or 0) > _LONG_TRIP_KM:
         weather = await _with_destination_weather(weather, destination)
 
-    adjusted, audit = apply_agent_adjustments(raw, weather)
-    carpool = body.willing_to_carpool and adjusted["car"].usable and cooperation.has_match(origin, destination)
-    if carpool:
-        adjusted = apply_carpool_discount(adjusted)
+    shared = body.willing_to_carpool and cooperation.has_match(origin, destination)
+    adjusted, audit = scenarios.figures(raw, weather, shared)
     evaluation = judge_baseline(adjusted, weights, body.current_mode, Conditions(aqi=body.aqi, weather=weather))
     trip = Trip(
         trip_id=str(uuid.uuid4()), user_id=user_id, origin=origin, destination=destination,
         current_mode=evaluation.verdict.current_mode, weights_used=weights, raw_metrics=raw, baseline=evaluation,
-        adjustments=audit, aqi=body.aqi, weather=weather, carpool_discount=bool(carpool),
+        adjustments=audit, aqi=body.aqi, weather=weather, shared_ride=shared,
     )
     db.save_trip(trip)
+    return _baseline_response(trip, preference)
+
+
+def _baseline_response(trip: Trip, preference: UserPreference) -> schemas.BaselineResponse:
+    evaluation = trip.baseline
     return schemas.BaselineResponse(
-        trip_id=trip.trip_id, current_mode=trip.current_mode, modes=list(adjusted.values()),
-        raw_modes=list(raw.values()), adjustments=audit, weather=weather, aqi=body.aqi,
+        trip_id=trip.trip_id, current_mode=trip.current_mode, modes=list(evaluation.metrics.values()),
+        raw_modes=list(trip.raw_metrics.values()), adjustments=trip.adjustments, weather=trip.weather, aqi=trip.aqi,
         scores=evaluation.scores, assessments=evaluation.assessments, excluded=evaluation.excluded,
-        verdict=evaluation.verdict,
-        preference=preference, weights_used=weights,
+        verdict=evaluation.verdict, preference=preference, weights_used=trip.weights_used,
+    )
+
+
+def _change_response(trip: Trip) -> schemas.ConditionChangeResponse:
+    before, after = trip.baseline, trip.surge
+    return schemas.ConditionChangeResponse(
+        trip_id=trip.trip_id,
+        before=schemas.StateSnapshot(
+            modes=list(before.metrics.values()), scores=before.scores, assessments=before.assessments),
+        after=schemas.StateSnapshot(
+            modes=list(after.metrics.values()), scores=after.scores, assessments=after.assessments,
+            excluded=after.excluded),
+        verdict=after.verdict, traffic_disclosure=llm.TRAFFIC_DISCLOSURE, surge_factors=scenarios.SURGE_FACTORS,
+    )
+
+
+def snapshot(trip: Trip) -> schemas.TripResponse:
+    return schemas.TripResponse(
+        baseline=_baseline_response(trip, db.get_preference(trip.user_id)),
+        surge=_change_response(trip) if trip.surge else None, selected_mode=trip.selected_mode,
     )
 
 
 def change_conditions(trip: Trip) -> schemas.ConditionChangeResponse:
-    """Simulate a traffic surge on the stored car route and have the Coordinator judge it."""
-    raw = dict(trip.raw_metrics)
-    car = raw.get("car")
-    if car is None or not car.usable:
-        raise DecisionFailureError("this trip has no usable car route to apply a traffic surge to")
-    points = (car.route_geometry or {}).get("coordinates")
-    legs = scale_ride(car.legs, SURGE_MULTIPLIER)
-    raw["car"] = car.model_copy(update={
-        "legs": legs, "duration_min": total_minutes(legs),
-        "traffic_segments": routing.segments(points, ("heavy", "mild")) if points else car.traffic_segments,
-    })
-    adjusted, audit = apply_agent_adjustments(raw, trip.weather)
-    if trip.carpool_discount:
-        adjusted = apply_carpool_discount(adjusted)
+    """Simulate a traffic surge on the stored routes and have the Coordinator judge it."""
+    adjusted, _ = scenarios.figures(scenarios.surged(trip.raw_metrics), trip.weather, trip.shared_ride)
     context = Conditions(aqi=trip.aqi, weather=trip.weather)
-    evaluation = judge_change(adjusted, trip.weights_used, trip.current_mode, context)
-    trip = trip.model_copy(update={"surge": evaluation, "adjustments": audit})
+    trip = trip.model_copy(update={"surge": judge_change(adjusted, trip.weights_used, trip.current_mode, context)})
     db.save_trip(trip)
-    return schemas.ConditionChangeResponse(
-        trip_id=trip.trip_id,
-        before=schemas.StateSnapshot(
-            modes=list(trip.baseline.metrics.values()), scores=trip.baseline.scores,
-            assessments=trip.baseline.assessments),
-        after=schemas.StateSnapshot(
-            modes=list(adjusted.values()), scores=evaluation.scores, assessments=evaluation.assessments,
-            excluded=evaluation.excluded),
-        verdict=evaluation.verdict, traffic_disclosure=llm.TRAFFIC_DISCLOSURE,
-        surge_experiment_timings={"api_call_seconds": 0.0, "surge_multiplier": SURGE_MULTIPLIER, "simulated": True},
-    )
+    return _change_response(trip)
 
 
 def record_selection(trip: Trip, body: schemas.SelectionRequest) -> schemas.SelectionResponse:
-    """Log the journey, and learn from it when the user overrode the recommendation."""
+    """Log the journey with the figures in force, and learn from it when the user overrode the recommendation."""
     selected = body.selected_mode
     if selected not in TRACKED_MODES:
         raise ValidationError(f"selected_mode must be one of {TRACKED_MODES}, got {selected!r}")
-    recommended, scores = trip.evaluation.verdict.recommended_mode, trip.evaluation.scores
+    evaluation = trip.evaluation
+    verdict, scores = evaluation.verdict, evaluation.scores
     if selected not in scores:
-        raise ValidationError(f"mode {selected!r} has no usable score on this trip to learn from")
+        raise ValidationError(f"mode {selected!r} is not a usable option on this trip")
 
-    chosen, car = trip.baseline.metrics.get(selected), trip.baseline.metrics.get("car")
-    if chosen and car:
-        shared = body.cooperation_used
-        db.record_journey(
-            trip_id=trip.trip_id, user_id=trip.user_id, selected_mode=selected,
-            distance_km=chosen.distance_km or 0.0, carbon_g=chosen.estimated_carbon_g or 0.0,
-            cost_inr=chosen.estimated_cost_inr or 0.0,
-            carbon_saved_vs_car_g=max(0.0, (car.estimated_carbon_g or 0) - (chosen.estimated_carbon_g or 0)),
-            cost_saved_vs_car_inr=max(0.0, (car.estimated_cost_inr or 0) - (chosen.estimated_cost_inr or 0)),
-            cooperation_used=shared, origin_name=body.origin_name, destination_name=body.destination_name,
-            duration_min=body.duration_min if body.duration_min is not None else chosen.duration_min,
-            route_geometry=json.dumps(chosen.route_geometry) if chosen.route_geometry else None,
-            eco_score=_CARPOOL_ECO_SCORE if shared and selected == "car" else _ECO_SCORE[selected],
-        )
+    chosen, car = evaluation.metrics[selected], evaluation.metrics.get("car")
+    solo = car if car and car.usable else chosen  # without a car route there is nothing to have saved
+    db.record_journey(
+        trip_id=trip.trip_id, user_id=trip.user_id, selected_mode=selected,
+        distance_km=chosen.distance_km or 0.0, carbon_g=chosen.estimated_carbon_g, cost_inr=chosen.estimated_cost_inr,
+        carbon_saved_vs_car_g=max(0.0, solo.estimated_carbon_g - chosen.estimated_carbon_g),
+        cost_saved_vs_car_inr=max(0.0, solo.estimated_cost_inr - chosen.estimated_cost_inr),
+        cooperation_used=selected == "shared_car", origin_name=body.origin_name,
+        destination_name=body.destination_name, duration_min=chosen.duration_min,
+        route_geometry=json.dumps(chosen.route_geometry) if chosen.route_geometry else None,
+        eco_score=_ECO_SCORE[selected],
+    )
 
-    learn = (selected != recommended and selected != trip.selected_mode  # re-confirming must not stack
-             and selected not in trip.evaluation.verdict.blocked)  # a ruled-out choice is not a comparable one
-    if learn:
-        def advantage(better: float, worse: float) -> float:
-            return max(-1.0, min(1.0, worse - better))  # capped, so one long trip cannot swing the weights
-
-        chosen_score, advised = scores[selected], scores[recommended]
-        preference = db.learn_preference(trip.user_id, {
-            "time": advantage(chosen_score.time_units, advised.time_units),
-            "cost": advantage(chosen_score.cost_units, advised.cost_units),
-            "carbon": advantage(chosen_score.carbon_units, advised.carbon_units),
-        })
-    else:
-        preference = db.get_or_create_preference(trip.user_id)
+    # A ruled-out choice is not a comparable one, so it teaches nothing.
+    overrode = selected != verdict.recommended_mode and selected not in verdict.blocked
+    taught = learning.lesson(scores[selected], scores[verdict.recommended_mode]) if overrode else None
+    before = db.get_preference(trip.user_id)
+    preference = db.set_lesson(trip.trip_id, trip.user_id, taught)
     db.save_trip(trip.model_copy(update={"selected_mode": selected}))
     return schemas.SelectionResponse(
-        trip_id=trip.trip_id, selected_mode=selected, recommended_mode=recommended,
-        weights_changed=learn, preference=preference,
+        trip_id=trip.trip_id, selected_mode=selected, recommended_mode=verdict.recommended_mode,
+        weights_changed=preference != before, preference=preference,
     )
 
 

@@ -7,7 +7,8 @@ against `backend/`.
 
 ```mermaid
 erDiagram
-    users ||--o| user_preferences : "id = user_id"
+    users ||--o{ preference_lessons : "id = user_id"
+    trips ||--o| preference_lessons : "trip_id"
     users ||--o{ trip_history : "id = user_id"
     trips ||--o| trip_history : "trip_id"
 ```
@@ -29,9 +30,10 @@ device id, so preferences and history can exist without a user row.
 | avatar_url | text | data URL, optional |
 | created_at | datetime | UTC |
 
-### `user_preferences`
+### `preference_lessons`
 
-`user_id` (primary key), `w_time`, `w_cost`, `w_carbon` (sum to 1), `trip_count`.
+At most one row per trip: `id`, `trip_id` (unique), `user_id` (indexed), `time`, `cost`, `carbon`. Weights are not stored;
+they are replayed from these rows. Databases from earlier versions may still hold an unused `user_preferences` table.
 
 ### `trips`
 

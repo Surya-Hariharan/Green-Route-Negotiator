@@ -7,7 +7,7 @@ const bool = z.boolean();
 const maybeNum = num.nullable();
 const point = z.tuple([num, num]);
 
-export const TravelModeSchema = z.enum(['car', 'two_wheeler', 'cycling', 'bus', 'metro']);
+export const TravelModeSchema = z.enum(['car', 'two_wheeler', 'cycling', 'bus', 'metro', 'shared_car']);
 export type TravelMode = z.infer<typeof TravelModeSchema>;
 export const AgentSchema = z.enum(['speed', 'cost', 'carbon', 'conditions']);
 export type Agent = z.infer<typeof AgentSchema>;
@@ -76,6 +76,7 @@ export const SurgeSchema = z.object({
   traffic_disclosure: str,
 });
 export type Surge = z.infer<typeof SurgeSchema>;
+export const StoredTripSchema = z.object({ surge: SurgeSchema.nullable() });
 
 const ArgumentSchema = z.object({
   agent: AgentSchema, round: num, mode_advocated: str, message: str, stance: z.enum(['concede', 'rebut']).nullish(),
@@ -143,8 +144,8 @@ export interface BaselineRequest {
   user_id: string; current_mode?: TravelMode; willing_to_carpool?: boolean;
 }
 export interface SelectionRequest {
-  selected_mode: TravelMode; cooperation_used: boolean;
-  origin_name?: string; destination_name?: string; duration_min?: number;
+  selected_mode: TravelMode;
+  origin_name?: string; destination_name?: string;
 }
 export interface ProfileUpdate {
   name?: string; location?: string; personality_tag?: string; preferred_modes?: string[]; avatar_base64?: string;

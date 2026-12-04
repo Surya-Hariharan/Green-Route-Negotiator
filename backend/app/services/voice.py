@@ -170,7 +170,7 @@ async def interpret(body: schemas.VoiceInterpretRequest) -> schemas.VoiceInterpr
 # --- narration ---------------------------------------------------------------------------------
 
 _SPOKEN_MODE = {"car": "a car", "two_wheeler": "a two-wheeler", "cycling": "your bicycle", "bus": "the bus",
-                "metro": "the metro"}
+                "metro": "the metro", "shared_car": "a shared car"}
 _SPOKEN_ACTION = {"RECOMMEND": "taking", "SWITCH": "switching to", "STAY": "sticking with"}
 _PRIORITY_PHRASE = {"speed": "you're in a hurry", "cost": "you want to keep the cost down",
                     "carbon": "you want the greenest option"}

@@ -114,7 +114,7 @@ def test_voice_flow_without_providers(client):
 
 
 SPOKEN = {"car": "a car", "two_wheeler": "a two-wheeler", "cycling": "your bicycle", "bus": "the bus",
-          "metro": "the metro"}
+          "metro": "the metro", "shared_car": "a shared car"}
 
 
 def assert_one_winner(client, trip_id, verdict):
@@ -156,7 +156,8 @@ def test_every_option_is_door_to_door(client, places):
     data = baseline(client, places).json()
     for m in (m for m in data["modes"] if m["available"]):
         kinds = [leg["kind"] for leg in m["legs"]]
-        assert kinds == (["walk", "wait", "ride", "walk"] if m["mode"] in ("bus", "metro") else ["ride", "park"])
+        road = ["wait", "ride", "park"] if m["mode"] == "shared_car" else ["ride", "park"]
+        assert kinds == (["walk", "wait", "ride", "walk"] if m["mode"] in ("bus", "metro") else road)
     raw = {m["mode"]: m for m in data["raw_modes"]}
     assert raw["bus"]["duration_min"] == pytest.approx(sum(leg["minutes"] for leg in raw["bus"]["legs"]))
 
@@ -183,3 +184,82 @@ def test_a_ruled_out_mode_is_never_recommended_but_can_still_be_chosen(client):
     assert "ruled out cycling because of severe air pollution" in script
     chosen = client.post(f"{trip}/selection", json={"selected_mode": "cycling"}).json()
     assert chosen["weights_changed"] is False
+
+
+def modes_of(payload):
+    return {m["mode"]: m for m in payload}
+
+
+def test_surge_slows_every_mode_that_shares_the_road(client):
+    data = baseline(client).json()
+    surge = client.post(f"/api/v1/trips/{data['trip_id']}/condition-change").json()
+    before, after = modes_of(data["modes"]), modes_of(surge["after"]["modes"])
+    for name in ("car", "two_wheeler", "bus"):
+        assert after[name]["duration_min"] > before[name]["duration_min"]
+    for name in ("cycling", "metro"):
+        assert after[name]["duration_min"] == before[name]["duration_min"]
+    assert surge["surge_factors"] == {"car": 1.5, "two_wheeler": 1.3, "bus": 1.5}
+
+
+def test_shared_car_is_a_separate_option_that_leaves_the_car_alone(client):
+    willing = modes_of(baseline(client, COIMBATORE).json()["modes"])
+    solo = modes_of(baseline(client, COIMBATORE, willing_to_carpool=False).json()["modes"])
+    assert "shared_car" in willing and "shared_car" not in solo
+    assert willing["car"] == solo["car"]
+    assert willing["shared_car"]["estimated_cost_inr"] < willing["car"]["estimated_cost_inr"]
+    assert "shared_car" not in modes_of(baseline(client, CHENNAI).json()["modes"])  # nobody to share with
+
+
+def test_history_records_the_figures_in_force_and_counts_only_real_sharing(client):
+    _, headers = signup(client)
+    data = baseline(client, COIMBATORE, headers=headers).json()
+    trip = f"/api/v1/trips/{data['trip_id']}"
+    after = modes_of(client.post(f"{trip}/condition-change").json()["after"]["modes"])
+
+    def pick(mode):
+        assert client.post(f"{trip}/selection", json={"selected_mode": mode}, headers=headers).status_code == 200
+        return client.get("/api/v1/users/me/history", headers=headers).json()
+
+    [solo] = pick("car")
+    car = after["car"]
+    assert (solo["duration_min"], solo["carbon_g"]) == (car["duration_min"], car["estimated_carbon_g"])
+    assert solo["cooperation_used"] is False and solo["carbon_saved_vs_car_g"] == 0
+    [shared] = pick("shared_car")
+    assert shared["cooperation_used"] is True and shared["carbon_saved_vs_car_g"] > 0
+
+
+def test_each_trip_teaches_once_and_changing_your_mind_replaces_it(client):
+    def run(picks):
+        data = baseline(client, COIMBATORE).json()
+        best = data["verdict"]["recommended_mode"]
+        others = [m for m in data["scores"] if m != best]
+        names = {"best": best, "first": others[0], "second": others[1]}
+        for pick in picks:
+            result = client.post(f"/api/v1/trips/{data['trip_id']}/selection", json={"selected_mode": names[pick]})
+        return result.json()["preference"]
+
+    direct, wandering = run(["second"]), run(["first", "second", "first", "second"])
+    assert direct["trip_count"] == wandering["trip_count"] == 1
+    for key in ("w_time", "w_cost", "w_carbon"):
+        assert direct[key] == pytest.approx(wandering[key])
+    withdrawn = run(["first", "best"])
+    assert withdrawn["trip_count"] == 0 and withdrawn["w_time"] == pytest.approx(0.45)
+
+
+def test_a_stated_priority_applies_even_after_the_first_call(client):
+    user = f"anon-{uuid.uuid4()}"
+    assert baseline(client, user_id=user).json()["weights_used"]["time"] == 0.45
+    assert baseline(client, user_id=user, stated_priority="carbon").json()["weights_used"]["carbon"] == 0.7
+    assert baseline(client, user_id=user).json()["weights_used"]["time"] == 0.45
+
+
+def test_a_stored_trip_can_be_reloaded_by_its_owner(client):
+    _, headers = signup(client)
+    data = baseline(client, headers=headers).json()
+    url = f"/api/v1/trips/{data['trip_id']}"
+    first = client.get(url, headers=headers).json()
+    assert first["surge"] is None and first["baseline"]["verdict"] == data["verdict"]
+    surge = client.post(f"{url}/condition-change").json()
+    again = client.get(url, headers=headers).json()
+    assert again["surge"] == surge and again["baseline"]["adjustments"] == data["adjustments"]
+    assert client.get(url).status_code == 403

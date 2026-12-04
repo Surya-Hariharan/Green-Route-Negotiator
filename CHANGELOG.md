@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Durations are door to door: transit now includes walking and waiting.
 - **Breaking API:** the `weather` agent is now `conditions`. The four agents are rule-based modules that return
   assessments. Conditions can rule modes out, and air exposure adds to the score instead of inflating CO2.
+- **Breaking API:** `shared_car` is a separate option instead of a silent discount on the car. Selection no longer takes
+  `cooperation_used` or `duration_min`, and `surge_factors` replaces `surge_experiment_timings`.
+- A surge now slows two-wheelers and buses too. Each trip teaches the preference weights at most once, a stated priority
+  applies to its trip, and history records the figures in force. `GET /trips/{trip_id}` reloads a stored trip.
 - Dependencies updated to current stable releases, including Expo SDK 58, React Native 0.88, React Router 8,
   TypeScript 7 (web), Vite 8.4 and Vitest 5. Node 22.22+ and Python up to 3.15 are supported.
 - **License changed from MIT to Apache 2.0.**

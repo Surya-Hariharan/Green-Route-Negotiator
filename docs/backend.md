@@ -72,8 +72,11 @@ road route's pace (bus × 1.5, metro × 0.8).
   0.45 / 0.30 / 0.25. The reference values are uncalibrated starting points.
 - The scales are fixed, so an option's score does not depend on which other options exist.
 - Presets: speed .70/.20/.10, cost .20/.70/.10, carbon .10/.20/.70.
+- Weights for a trip: custom weights, else its stated priority, else learned weights (balanced before any lesson).
 - Learning: `w = max(0.01, w + 0.05 × a)`, renormalized, where `a` is how many units better the chosen mode is than the
-  recommended one on that figure, capped to −1…1. Re-confirming the same mode does nothing.
+  recommended one on that figure, capped to −1…1.
+- Each trip holds at most one lesson. Choosing again replaces it, and choosing the recommendation withdraws it. Weights
+  are replayed from the lessons, starting balanced.
 
 ### Verdicts
 
@@ -84,12 +87,15 @@ everything downstream reads it.
 
 ### Surge and switching
 
-Car ride time × 1.5. Switch only if the score is better by ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or ≥ 100 g CO₂ saved). Ties within
-0.01 go to lower carbon.
+Riding time is multiplied for modes that share the road: car and bus × 1.5, two-wheeler × 1.3. Cycling and metro are
+unaffected, as are walking, waiting and parking. Switch only if the score is better by ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or
+≥ 100 g CO₂ saved). Ties within 0.01 go to lower carbon.
 
-### Carpool
+### Shared car
 
-A trip with a compatible commuter (score ≥ 0.2 and a workable match type) gets a car discount of ₹3 and 113 g per km.
+When the traveller is willing and a commuter matches (score ≥ 0.2 and a workable match type), `shared_car` is offered as
+its own option: the car journey plus a 5 min pickup wait, less ₹3 and 113 g CO₂ per km. The solo car is unchanged.
+Savings and cooperation are recorded only when it is chosen.
 
 ## Guardrails
 

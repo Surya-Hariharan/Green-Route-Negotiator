@@ -77,6 +77,7 @@ export const api = {
   history: () => request(z.array(T.JourneySchema), '/users/me/history'),
   impact: () => request(T.ImpactSchema, '/users/me/impact'),
   baseline: (body: T.BaselineRequest) => request(T.BaselineSchema, '/trips/baseline', 'POST', body),
+  stored: (id: string) => request(T.StoredTripSchema, `/trips/${encodeURIComponent(id)}`),
   surge: (id: string) => request(T.SurgeSchema, trip(id, 'condition-change'), 'POST'),
   select: (id: string, body: T.SelectionRequest) => request(T.SelectionSchema, trip(id, 'selection'), 'POST', body),
   negotiation: (id: string) => request(T.NegotiationSchema, trip(id, 'negotiation'), 'POST'),

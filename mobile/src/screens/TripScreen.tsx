@@ -50,7 +50,7 @@ export function TripScreen() {
           </TouchableOpacity>
         ))}
         <View style={styles.wrap}>
-          {MODE_IDS.map((id) => (
+          {MODE_IDS.filter((id) => id !== 'shared_car' || baseline.modes.some((m) => m.mode === id)).map((id) => (
             <Chip
               key={id}
               label={MODES[id].label}

@@ -5,12 +5,12 @@ from app.core.models import Conditions, ModeMetrics
 
 # All thresholds and coefficients are assumptions, not measurements.
 RAIN_DELAY_MIN = {"two_wheeler": 15.0, "cycling": 10.0}
-ENCLOSED_MODES = ("car", "bus", "metro")
+ENCLOSED_MODES = ("car", "shared_car", "bus", "metro")
 HEAVY_RAIN_MM = 7.6
 AQI_CLEAN, AQI_SEVERE, AQI_FACTOR_CAP = 50.0, 250.0, 1.5
 AQI_BLOCKS_CYCLING = 300.0
 # How much a minute of each activity counts as exposure: faster breathing and less shelter count for more.
-RIDE_EXPOSURE = {"car": 0.15, "two_wheeler": 0.8, "cycling": 1.3, "bus": 0.3, "metro": 0.15}
+RIDE_EXPOSURE = {"car": 0.15, "two_wheeler": 0.8, "cycling": 1.3, "bus": 0.3, "metro": 0.15, "shared_car": 0.15}
 LEG_EXPOSURE = {"walk": 1.0, "wait": 0.8, "park": 0.0}
 EXPOSURE_REFERENCE_MIN = 30.0  # weighted minutes at AQI_SEVERE that cost one score unit
 EXPOSURE_CAP_UNITS = 1.5

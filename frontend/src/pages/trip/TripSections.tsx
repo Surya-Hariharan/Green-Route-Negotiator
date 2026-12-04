@@ -26,7 +26,7 @@ export function Comparison({ baseline, modes, scores, recommended, blocked, sele
       aside={weather && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">{weather.is_raining ? '🌧️' : '⛅'} {weather.description}, {weather.temp_c}°C</span>}
     >
       <div className="flex flex-col gap-1.5">
-        {MODE_IDS.map((id) => {
+        {MODE_IDS.filter((id) => id !== 'shared_car' || modes.some((x) => x.mode === id)).map((id) => {
           const { label, Icon } = MODES[id];
           const m = modes.find((x) => x.mode === id);
           const score = scores[id];
@@ -104,7 +104,7 @@ export function SurgeResult({ surge }: { surge: Surge }) {
 
 const COOP_LABEL: Record<string, string> = { shared_ride: 'Shared Ride', relay: 'Relay', shared_first_leg: 'Shared First Leg' };
 
-export function Cooperation({ query, sharing, onSharing }: { query: UseQueryResult<Coop>; sharing: boolean; onSharing: (on: boolean) => void }) {
+export function Cooperation({ query }: { query: UseQueryResult<Coop> }) {
   const { data, error, isFetching, refetch } = query;
   const best = data?.candidates[0];
   return (
@@ -132,12 +132,6 @@ export function Cooperation({ query, sharing, onSharing }: { query: UseQueryResu
           <p><b className="text-amber-400">{best.commuter_name}:</b> {data.negotiation.commuter_position}</p>
           <p className="text-[#8EE074]"><b>Deal:</b> {data.negotiation.mediator_deal}</p>
         </div>
-      )}
-      {best && (
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-white">
-          <input type="checkbox" checked={sharing} onChange={(e) => onSharing(e.target.checked)} />
-          I'm sharing this ride with {best.commuter_name}
-        </label>
       )}
     </Section>
   );

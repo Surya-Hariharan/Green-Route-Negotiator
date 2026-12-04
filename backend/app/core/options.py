@@ -10,6 +10,11 @@ WALK_DETOUR = 1.3  # streets are longer than the straight line
 UNKNOWN_STOP_WALK_KM = 0.4  # each end, where no station list covers the area
 
 
+def segments(points: list, pattern: tuple[str, ...] = ("clear", "mild", "heavy")) -> list[dict]:
+    """Illustrative traffic colouring; not live traffic data."""
+    return [{"start_idx": i, "end_idx": i + 1, "level": pattern[i % len(pattern)]} for i in range(len(points) - 1)]
+
+
 def walk(straight_km: float) -> Leg:
     km = straight_km * WALK_DETOUR
     return Leg(kind="walk", minutes=round(km / WALK_KMH * 60, 3), distance_km=round(km, 3))

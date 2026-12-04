@@ -17,9 +17,9 @@ logger = logging.getLogger(__name__)
 # Fail fast: the deterministic fallback must arrive before clients give up (25s on mobile).
 _CALL_TIMEOUT_S = 8.0
 _PANEL_TIMEOUT_S = 15.0
-TRAFFIC_DISCLOSURE = "Traffic in this demo is simulated: the car route's duration is scaled, not sensed live."
+TRAFFIC_DISCLOSURE = "Traffic in this demo is simulated: road riding times are scaled, not sensed live."
 _TWO_WHEELER_LIMITATION = "Two-wheeler figures are estimates, not a dedicated motorcycle model."
-_LABEL = {"two_wheeler": "two-wheeler"}
+_LABEL = {"two_wheeler": "two-wheeler", "shared_car": "shared car"}
 _FIGURE = {"speed": ("duration_min", "min"), "cost": ("estimated_cost_inr", "INR"),
            "carbon": ("estimated_carbon_g", "g CO2")}
 
@@ -94,7 +94,7 @@ def _reason(f: dict) -> str:
 def _fallback_explanation(f: dict, category: str | None, text: str | None) -> ExplanationResponse:
     answers = {
         "what_changed": (
-            "A simulated traffic surge changed the car route's metrics feeding this decision."
+            "A simulated traffic surge slowed the road routes feeding this decision."
             if f["is_simulated"] else "Nothing has changed since the trip was first scored."
         ),
         "is_traffic_real": TRAFFIC_DISCLOSURE,

@@ -1,5 +1,5 @@
 /** Places, travel modes, formatting and form validation. */
-import { Bike, Bus, Car, IndianRupee, Leaf, Sparkles, TrainFront, Zap, type LucideIcon } from 'lucide-react-native';
+import { Bike, Bus, Car, IndianRupee, Leaf, Sparkles, TrainFront, Users, Zap, type LucideIcon } from 'lucide-react-native';
 import type { Agent, Place, TravelMode } from '../api/types';
 import { colors } from '../theme';
 
@@ -9,6 +9,7 @@ export const MODES: Record<TravelMode, { label: string; Icon: LucideIcon; color:
   cycling: { label: 'Cycling', Icon: Bike, color: colors.sky },
   bus: { label: 'Bus', Icon: Bus, color: colors.purple },
   metro: { label: 'Metro', Icon: TrainFront, color: colors.red },
+  shared_car: { label: 'Shared Car', Icon: Users, color: colors.green },
 };
 export const MODE_IDS = Object.keys(MODES) as TravelMode[];
 

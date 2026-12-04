@@ -27,11 +27,12 @@ Token response: `{access_token, token_type, user}`.
 
 ## Trips
 
-Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`.
+Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`, and `shared_car` when a commuter matches.
 
 | Method | Path | Auth |
 |---|---|---|
 | POST | `/trips/baseline` | optional |
+| GET | `/trips/{trip_id}` | optional; required for an account's trip |
 | POST | `/trips/{trip_id}/selection` | optional; required for an account's trip |
 | POST | `/trips/{trip_id}/condition-change` | none |
 | POST | `/trips/{trip_id}/negotiation` | none |
@@ -67,8 +68,9 @@ is `{agent, advocates, values{}, blocks{}}`, with agents `speed, cost, carbon, c
 
 | Endpoint | Request | Response |
 |---|---|---|
-| selection | `{selected_mode, cooperation_used?, origin_name?, destination_name?, duration_min?}` | `trip_id, selected_mode, recommended_mode, weights_changed, preference` |
-| condition-change | – | `trip_id, before, after, verdict, traffic_disclosure, surge_experiment_timings` |
+| selection | `{selected_mode, origin_name?, destination_name?}` | `trip_id, selected_mode, recommended_mode, weights_changed, preference` |
+| condition-change | – | `trip_id, before, after, verdict, traffic_disclosure, surge_factors` |
+| `GET /trips/{trip_id}` | – | `{baseline, surge, selected_mode}`, shaped like the two responses above |
 | negotiation | – | `trip_id, round_1[], round_2[], coordinator{winner, summary, provider}, verdict` |
 | explanation | `{objection_category?, objection_text?}` | `summary, reason, decision, limitations[], confidence_note, provider` |
 | cooperation | – | `candidates[]` (up to 3), `negotiation` |

@@ -8,7 +8,7 @@ import httpx
 
 from app.config import get_settings
 from app.core.models import Point, RouteMetrics
-from app.core.options import UNKNOWN_STOP_WALK_KM, WALK_DETOUR, transit_legs, walk
+from app.core.options import UNKNOWN_STOP_WALK_KM, WALK_DETOUR, segments, transit_legs, walk
 from app.errors import RoutingUnavailableError
 from app.services.external import http
 
@@ -34,11 +34,6 @@ def km_between(a: Point, b: Point) -> float:
     lon1, lat1, lon2, lat2 = map(math.radians, (*a, *b))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     return 6371.0 * 2 * math.asin(math.sqrt(h))
-
-
-def segments(points: list, pattern: tuple[str, ...] = ("clear", "mild", "heavy")) -> list[dict]:
-    """Illustrative traffic colouring; not live traffic data."""
-    return [{"start_idx": i, "end_idx": i + 1, "level": pattern[i % len(pattern)]} for i in range(len(points) - 1)]
 
 
 def decode_polyline(encoded: str) -> list[list[float]]:

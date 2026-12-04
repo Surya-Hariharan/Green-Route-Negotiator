@@ -1,4 +1,4 @@
-import { Bike, Bus, Car, IndianRupee, Leaf, Motorbike, Sparkles, Train, Zap, type LucideIcon } from 'lucide-react';
+import { Bike, Bus, Car, IndianRupee, Leaf, Motorbike, Sparkles, Train, Users, Zap, type LucideIcon } from 'lucide-react';
 import type { Agent, Impact, TravelMode } from '@/api/types';
 
 export const MODES: Record<TravelMode, { label: string; Icon: LucideIcon; emoji: string }> = {
@@ -7,6 +7,7 @@ export const MODES: Record<TravelMode, { label: string; Icon: LucideIcon; emoji:
   cycling: { label: 'Cycle', Icon: Bike, emoji: '🚲' },
   bus: { label: 'Bus', Icon: Bus, emoji: '🚌' },
   metro: { label: 'Metro', Icon: Train, emoji: '🚇' },
+  shared_car: { label: 'Shared Car', Icon: Users, emoji: '🤝' },
 };
 export const MODE_IDS = Object.keys(MODES) as TravelMode[];
 export const modeInfo = (id: string) => MODES[id as TravelMode] ?? { label: id, Icon: Car, emoji: '🚗' };

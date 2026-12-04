@@ -3,13 +3,15 @@
 import pytest
 
 from app.core import guardrails
-from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, apply_carpool_discount, enrich
+from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, enrich, shared_car
 from app.core.agents.conditions import aqi_factor, exposure_units
 from app.core.coordinator import judge_baseline, judge_change, switch_verdict
 from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics, Score
 from app.core.scoring import DEFAULT_WEIGHTS, score_modes
 from app.schemas import AgentArgument, CoordinatorNarration, Transcript
+from app.services import cooperation
 from app.services.llm import _fallback_negotiation
+from app.services.routing import km_between
 from app.services.voice import parse_heuristic
 
 
@@ -76,9 +78,20 @@ def test_agent_adjustments_and_clamp():
     assert aqi_factor(50) == 0 and aqi_factor(250) == 1 and aqi_factor(999) == 1.5
 
 
-def test_carpool_discount():
-    car = apply_carpool_discount({"car": mode("car", 20, 100, 1000)})["car"]
-    assert (car.estimated_cost_inr, car.estimated_carbon_g) == (85, 435)
+def test_shared_car_costs_less_but_takes_longer():
+    car = mode("car", 20, 100, 1000)
+    shared = shared_car(car)
+    assert (shared.mode, shared.duration_min) == ("shared_car", 25)
+    assert (shared.estimated_cost_inr, shared.estimated_carbon_g) == (85, 435)
+    assert car.estimated_cost_inr == 100  # the solo car is untouched
+
+
+def test_relay_last_mile_runs_to_the_travellers_own_destination():
+    commuter = cooperation.COMMUTERS[2]  # ends at the Junction hub
+    origin, destination = (76.94, 11.02), (76.975, 11.018)
+    kind, hub, last_km = cooperation.match_type(origin, destination, commuter)
+    assert kind == "relay"
+    assert last_km == pytest.approx(km_between(cooperation.HUBS[hub], destination))
 
 
 MODES = {"car": mode("car", 20, 60, 800), "cycling": mode("cycling", 30, 1, 0)}

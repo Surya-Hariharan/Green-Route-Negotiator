@@ -1,5 +1,5 @@
 /** Mirrors backend/app/schemas.py. */
-export type TravelMode = 'car' | 'two_wheeler' | 'cycling' | 'bus' | 'metro';
+export type TravelMode = 'car' | 'two_wheeler' | 'cycling' | 'bus' | 'metro' | 'shared_car';
 export type Agent = 'speed' | 'cost' | 'carbon' | 'conditions';
 export type Priority = 'speed' | 'cost' | 'carbon' | 'balanced';
 export interface Weights {

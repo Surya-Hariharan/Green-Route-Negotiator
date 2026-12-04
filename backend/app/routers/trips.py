@@ -12,6 +12,13 @@ async def baseline(body: schemas.BaselineRequest, user: schemas.User | None = De
     return await trips.evaluate_baseline(body, acting_user_id(body.user_id, user))
 
 
+@router.get("/{trip_id}", response_model=schemas.TripResponse)
+def stored(trip_id: str, user: schemas.User | None = Depends(optional_user)):
+    trip = db.get_trip(trip_id)
+    require_owner(trip.user_id, user)
+    return trips.snapshot(trip)
+
+
 @router.post("/{trip_id}/selection", response_model=schemas.SelectionResponse)
 def selection(trip_id: str, body: schemas.SelectionRequest, user: schemas.User | None = Depends(optional_user)):
     trip = db.get_trip(trip_id)

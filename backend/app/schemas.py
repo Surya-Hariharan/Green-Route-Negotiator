@@ -14,7 +14,7 @@ class BaselineRequest(BaseModel):
     dest_lat: float = Field(ge=-90, le=90)
     user_id: str = Field(min_length=1, max_length=100)
     current_mode: str | None = None
-    stated_priority: str | None = None  # cold-start preset, ignored once weights are learned
+    stated_priority: str | None = None  # for this trip; takes precedence over learned weights
     custom_weights: dict[str, float] | None = None  # this call only, normalized server-side
     aqi: float | None = Field(default=None, ge=0)
     willing_to_carpool: bool = True
@@ -38,10 +38,8 @@ class BaselineResponse(BaseModel):
 
 class SelectionRequest(BaseModel):
     selected_mode: str
-    cooperation_used: bool = False
     origin_name: str | None = Field(default=None, max_length=300)
     destination_name: str | None = Field(default=None, max_length=300)
-    duration_min: float | None = Field(default=None, ge=0)
 
 
 class SelectionResponse(BaseModel):
@@ -65,7 +63,15 @@ class ConditionChangeResponse(BaseModel):
     after: StateSnapshot
     verdict: Verdict
     traffic_disclosure: str
-    surge_experiment_timings: dict
+    surge_factors: dict[str, float]  # riding-time multiplier per affected mode
+
+
+class TripResponse(BaseModel):
+    """A stored trip, so a client can restore its screen."""
+
+    baseline: BaselineResponse
+    surge: ConditionChangeResponse | None
+    selected_mode: str | None
 
 
 class AgentArgument(BaseModel):

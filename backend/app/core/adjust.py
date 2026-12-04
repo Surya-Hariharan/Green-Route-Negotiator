@@ -1,7 +1,7 @@
 """Cost and carbon factors, and bounded application of the agents' adjustments."""
 
 from app.core import agents
-from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics
+from app.core.models import AGENT_ROLES, Conditions, Leg, ModeMetrics, RouteMetrics
 from app.core.options import door_to_door, total_minutes
 
 # gCO2/km. car: CAFE-II ~113 x 1.4 real-world gap (ICCT). two_wheeler: ICCT FY20-21 38.2 x 1.2.
@@ -18,7 +18,8 @@ COST_INR_PER_KM = {
 TWO_WHEELER_DISCLOSURE = "Two-wheeler figures are estimates from Google's two-wheeler routing and fleet averages."
 CACHE_DISCLOSURE = "Live Google Maps was unreachable -- serving a pre-recorded route for this exact trip."
 TRANSIT_DISCLOSURE = "Simulated: transit path, walking, waiting, ride time and fare are estimates, not a timetable."
-CARPOOL_SUFFIX = " (Includes Co-op Savings)"
+SHARED_DISCLOSURE = "Shared car with a simulated commuter: pickup wait, fare and CO2 are estimates."
+SHARED_PICKUP_MIN = 5.0
 CARPOOL_INR_PER_KM = 3.0
 CARPOOL_G_PER_KM = 113.0
 _SOURCES = {
@@ -102,16 +103,15 @@ def apply_agent_adjustments(
     return adjusted, audit
 
 
-def apply_carpool_discount(metrics: dict[str, ModeMetrics]) -> dict[str, ModeMetrics]:
-    car = metrics.get("car")
-    if car is None or not car.usable or not car.distance_km:
-        return metrics
+def shared_car(car: ModeMetrics) -> ModeMetrics:
+    """The car journey shared with a matched commuter: a pickup wait, a lower fare and a smaller CO2 share."""
     def minus(value: float, per_km: float) -> float:
-        return max(0.0, round(value - round(car.distance_km * per_km, 2), 2))
+        return max(0.0, round(value - round((car.distance_km or 0.0) * per_km, 2), 2))
 
-    discounted = car.model_copy(update={
+    legs = [Leg(kind="wait", minutes=SHARED_PICKUP_MIN), *car.legs] if car.legs else None
+    return car.model_copy(update={
+        "mode": "shared_car", "legs": legs, "duration_min": round(car.duration_min + SHARED_PICKUP_MIN, 3),
         "estimated_cost_inr": minus(car.estimated_cost_inr, CARPOOL_INR_PER_KM),
         "estimated_carbon_g": minus(car.estimated_carbon_g, CARPOOL_G_PER_KM),
-        "routing_disclosure": (car.routing_disclosure or "") + CARPOOL_SUFFIX,
+        "routing_disclosure": " ".join(filter(None, (car.routing_disclosure, SHARED_DISCLOSURE))),
     })
-    return {**metrics, "car": discounted}

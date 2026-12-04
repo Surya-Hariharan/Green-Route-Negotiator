@@ -12,11 +12,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sess
 
 from app import schemas
 from app.config import get_settings
-from app.core.models import PRESETS, Trip, UserPreference
+from app.core.learning import learned_weights
+from app.core.models import Trip, UserPreference
 from app.errors import TripNotFoundError, ValidationError
 
-LEARNING_RATE = 0.05
-MIN_WEIGHT = 0.01
 DEFAULT_MODES = ["car", "two_wheeler", "cycling"]
 
 
@@ -39,13 +38,16 @@ class UserRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.current_timestamp())
 
 
-class PreferenceRow(Base):
-    __tablename__ = "user_preferences"
-    user_id: Mapped[str] = mapped_column(primary_key=True)
-    w_time: Mapped[float]
-    w_cost: Mapped[float]
-    w_carbon: Mapped[float]
-    trip_count: Mapped[int]
+class LessonRow(Base):
+    """What one trip taught; at most one per trip. Weights are replayed from these."""
+
+    __tablename__ = "preference_lessons"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    trip_id: Mapped[str] = mapped_column(unique=True)
+    user_id: Mapped[str] = mapped_column(index=True)
+    time: Mapped[float]
+    cost: Mapped[float]
+    carbon: Mapped[float]
 
 
 class TripRow(Base):
@@ -111,32 +113,28 @@ def get_trip(trip_id: str) -> Trip:
 
 # --- preference memory -------------------------------------------------------------------------
 
-def _preference(row: PreferenceRow) -> UserPreference:
-    return UserPreference.model_validate(row, from_attributes=True)
-
-
-def get_or_create_preference(user_id: str, stated_priority: str | None = None) -> UserPreference:
+def get_preference(user_id: str) -> UserPreference:
     with session() as s:
-        row = s.get(PreferenceRow, user_id)
-        if row is None:
-            time, cost, carbon = PRESETS[stated_priority or "balanced"]
-            row = PreferenceRow(user_id=user_id, w_time=time, w_cost=cost, w_carbon=carbon, trip_count=0)
-            s.add(row)
-            s.commit()
-        return _preference(row)
+        rows = s.scalars(select(LessonRow).where(LessonRow.user_id == user_id).order_by(LessonRow.id))
+        lessons = [{"time": r.time, "cost": r.cost, "carbon": r.carbon} for r in rows]
+    weights = learned_weights(lessons)
+    return UserPreference(user_id=user_id, w_time=weights["time"], w_cost=weights["cost"],
+                          w_carbon=weights["carbon"], trip_count=len(lessons))
 
 
-def learn_preference(user_id: str, advantage: dict[str, float]) -> UserPreference:
-    """Nudge weights toward what the chosen mode is better at than the recommended one (each in -1..1)."""
-    current = get_or_create_preference(user_id)
-    moved = {k: max(MIN_WEIGHT, w + LEARNING_RATE * advantage[k]) for k, w in current.as_weights().items()}
-    total = sum(moved.values())
+def set_lesson(trip_id: str, user_id: str, lesson: dict[str, float] | None) -> UserPreference:
+    """Replace what this trip taught; None withdraws it."""
     with session() as s:
-        row = s.get(PreferenceRow, user_id)
-        row.w_time, row.w_cost, row.w_carbon = (moved[k] / total for k in ("time", "cost", "carbon"))
-        row.trip_count += 1
+        row = s.scalar(select(LessonRow).where(LessonRow.trip_id == trip_id))
+        if lesson is None:
+            if row:
+                s.delete(row)
+        elif row:
+            row.time, row.cost, row.carbon = lesson["time"], lesson["cost"], lesson["carbon"]
+        else:
+            s.add(LessonRow(trip_id=trip_id, user_id=user_id, **lesson))
         s.commit()
-        return _preference(row)
+    return get_preference(user_id)
 
 
 # --- users -------------------------------------------------------------------------------------

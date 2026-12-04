@@ -25,12 +25,15 @@ export interface TripState {
 function useTrip(id: string | undefined, baseline: Baseline | undefined, wantsCarpool: boolean, objection?: Objection) {
   const queryClient = useQueryClient();
   const surge = useMutation({ mutationFn: () => api.surge(id!) });
+  // The server remembers a surge that a page refresh would otherwise lose.
+  const stored = useQuery({ queryKey: ['trip', id], queryFn: () => api.stored(id!), enabled: Boolean(id), retry: false, refetchOnMount: 'always' });
   const selection = useMutation({
     mutationFn: (body: Parameters<typeof api.select>[1]) => api.select(id!, body),
     onSuccess: () => ['me', 'history', 'impact'].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] })),
   });
   // Mutation results are only shown for the trip that produced them.
-  const surged = id && surge.data?.trip_id === id ? surge.data : undefined;
+  const latest = surge.data ?? stored.data?.surge;
+  const surged = id && latest?.trip_id === id ? latest : undefined;
   const selected = id && selection.data?.trip_id === id ? selection.data : undefined;
   const once = { staleTime: Infinity, retry: false } as const;
   const explanation = useQuery({
@@ -64,7 +67,6 @@ export function TripPage() {
   const [destination, setDestination] = useState(state.destination ?? null);
   const [selected, setSelected] = useState<TravelMode>((baseline?.current_mode as TravelMode) ?? 'car');
   const [objection, setObjection] = useState<Objection>();
-  const [sharing, setSharing] = useState(false);
 
   const plan = useMutation({
     mutationFn: (mode: TravelMode) =>
@@ -77,12 +79,11 @@ export function TripPage() {
       trip.surge.reset();
       trip.selection.reset();
       setObjection(undefined);
-      setSharing(false);
       const next: TripState = { baseline: data, origin, destination, willingToCarpool };
       navigate(`/trip/${data.trip_id}`, { state: next, replace: true });
     },
   });
-  const trip = useTrip(baseline?.trip_id, baseline, willingToCarpool && selected === 'car', objection);
+  const trip = useTrip(baseline?.trip_id, baseline, willingToCarpool && (selected === 'car' || selected === 'shared_car'), objection);
   const { surge, surged, selection } = trip;
 
   const modes = surged?.after.modes ?? baseline?.modes ?? [];
@@ -139,9 +140,7 @@ export function TripPage() {
               {surge.error && <ErrorNote error={surge.error} onRetry={() => surge.mutate()} />}
               {surged && <SurgeResult surge={surged} />}
               {baseline.adjustments && <Adjustments adjustments={baseline.adjustments} />}
-              {selected === 'car' && willingToCarpool && (
-                <Cooperation query={trip.cooperation} sharing={sharing} onSharing={setSharing} />
-              )}
+              {(selected === 'car' || selected === 'shared_car') && willingToCarpool && <Cooperation query={trip.cooperation} />}
               <Choice
                 selected={selected}
                 result={trip.selected}
@@ -150,10 +149,8 @@ export function TripPage() {
                 onConfirm={() =>
                   selection.mutate({
                     selected_mode: selected,
-                    cooperation_used: selected === 'car' && sharing,
                     origin_name: origin?.label,
                     destination_name: destination?.label,
-                    duration_min: modes.find((m) => m.mode === selected)?.duration_min ?? undefined,
                   })
                 }
               />

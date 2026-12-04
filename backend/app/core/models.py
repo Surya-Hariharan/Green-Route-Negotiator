@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-TRACKED_MODES = ("car", "two_wheeler", "cycling", "bus", "metro")
+TRACKED_MODES = ("car", "two_wheeler", "cycling", "bus", "metro", "shared_car")
 AGENT_ROLES = ("speed", "cost", "carbon", "conditions")
 OBJECTION_CATEGORIES = (
     "why_switch", "why_stay", "what_changed", "is_traffic_real",
@@ -141,7 +141,7 @@ class Trip(BaseModel):
     adjustments: dict = Field(default_factory=dict)
     aqi: float | None = None
     weather: dict | None = None
-    carpool_discount: bool = False
+    shared_ride: bool = False  # a commuter matched, so the shared car is an option
     selected_mode: str | None = None
 
     @property

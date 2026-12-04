@@ -48,5 +48,5 @@ def impact(user: schemas.User = Depends(current_user)):
 @router.get("/users/me/preference")
 def preference(user: schemas.User = Depends(current_user)):
     """Learned weights, for the mobile profile screen."""
-    learned = db.get_or_create_preference(user.id)
+    learned = db.get_preference(user.id)
     return {**learned.model_dump(), "has_learned": learned.trip_count > 0}

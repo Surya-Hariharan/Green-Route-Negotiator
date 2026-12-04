@@ -64,12 +64,12 @@ def compatibility(origin: Point, destination: Point, hour: float, c: Commuter) -
 
 
 def match_type(origin: Point, destination: Point, c: Commuter) -> tuple[str, str | None, float | None] | None:
-    """(kind, relay hub label, km from hub to the commuter's destination) or None."""
+    """(kind, relay hub label, km from the hub to the traveller's destination) or None."""
     hub, hub_km = min(((name, km_between(c.destination, at)) for name, at in HUBS.items()), key=lambda h: h[1])
     if km_between(origin, c.origin) <= _CLOSE_KM:
         shared = km_between(destination, c.destination) <= _CLOSE_KM
         return ("shared_ride" if shared else "shared_first_leg", None, None)
-    return ("relay", hub, hub_km) if hub_km <= _CLOSE_KM else None
+    return ("relay", hub, km_between(HUBS[hub], destination)) if hub_km <= _CLOSE_KM else None
 
 
 def has_match(origin: Point, destination: Point, hour: float = DEFAULT_DEPARTURE_HOUR) -> bool:
