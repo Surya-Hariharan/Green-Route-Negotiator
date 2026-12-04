@@ -77,7 +77,7 @@ export function LocationInput({ value, onChange, placeholder, disabled }: Props)
         </button>
       )}
       {query.length >= 2 && !disabled && (
-        <ul className="absolute left-0 right-0 top-full z-[120] mt-2 max-h-72 overflow-y-auto rounded-2xl border border-white/20 bg-[#0e170e]/95 py-1 shadow-2xl backdrop-blur-2xl">
+        <ul className="absolute left-0 right-0 top-full z-[140] mt-2 max-h-64 overflow-y-auto rounded-[16px] border border-white/18 bg-[#0b140d]/95 p-1.5 shadow-2xl backdrop-blur-2xl">
           {results.map((place, index) => {
             const [title, rest] = splitLabel(place.label);
             return (
@@ -86,12 +86,15 @@ export function LocationInput({ value, onChange, placeholder, disabled }: Props)
                   type="button"
                   onClick={() => choose(place)}
                   onMouseEnter={() => setHighlight(index)}
-                  className={cn('flex w-full cursor-pointer items-start gap-3 border-l-4 px-3.5 py-2.5 text-left', highlight === index ? 'border-[#8EE074] bg-[#8EE074]/20' : 'border-transparent')}
+                  className={cn(
+                    'flex w-full cursor-pointer items-start gap-2.5 rounded-[10px] px-3 py-2 text-left transition-colors',
+                    highlight === index ? 'bg-[#4D7C3E]/55 text-white' : 'text-white/85 hover:bg-white/10',
+                  )}
                 >
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#8EE074]" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-xs font-bold text-white">{title}</span>
-                    <span className="truncate text-[10px] text-white/55">{rest}</span>
+                    <span className="truncate text-[11px] text-white/60">{rest}</span>
                   </span>
                 </button>
               </li>

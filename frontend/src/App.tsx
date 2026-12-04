@@ -4,7 +4,7 @@ import { createBrowserRouter, Navigate, Outlet } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { AuthProvider } from '@/auth/AuthProvider';
 import { useAuth } from '@/auth/useAuth';
-import { Header, Shell } from '@/components/Layout';
+import { Shell } from '@/components/Layout';
 import { Loading } from '@/components/Primitives';
 import { HomePage } from '@/pages/HomePage';
 
@@ -54,11 +54,6 @@ const router = createBrowserRouter([
       { path: '/login', element: lazily(<LoginPage />) },
       { path: '/signup', element: lazily(<SignUpPage />) },
       {
-        element: <Protected />,
-        // The impact dashboard fills the viewport and renders its own header.
-        children: [{ path: '/impact', element: lazily(<><Header /><ImpactPage /></>) }],
-      },
-      {
         element: <Shell />,
         children: [
           { path: '/how-it-works', element: lazily(<HowItWorksPage />) },
@@ -69,6 +64,7 @@ const router = createBrowserRouter([
               { path: '/trip', element: lazily(<TripPage />) },
               { path: '/trip/:tripId', element: lazily(<TripPage />) },
               { path: '/rides', element: lazily(<RidesPage />) },
+              { path: '/impact', element: lazily(<ImpactPage />) },
               { path: '/profile', element: lazily(<ProfilePage />) },
             ],
           },

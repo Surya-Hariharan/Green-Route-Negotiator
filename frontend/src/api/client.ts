@@ -66,12 +66,23 @@ async function request<S extends ZodType>(schema: S, path: string, method = 'GET
 
 const trip = (id: string, action: string) => `/trips/${encodeURIComponent(id)}/${action}`;
 
+/** Social sign-in is a page visit, not a request: the server redirects to the provider and back. */
+export const socialSignInUrl = (provider: string) => `${BASE_URL}/auth/oauth/${provider}`;
+
 export const api = {
   /** Fire-and-forget: starts waking a sleeping server as soon as the app loads. */
   warmUp: () => void send('/health').catch(() => undefined),
-  signup: (body: { identifier: string; password: string; name: string }) =>
-    request(T.TokenSchema, '/auth/signup', 'POST', body),
+  signup: (body: {
+    identifier: string;
+    password: string;
+    name?: string;
+    first_name?: string;
+    last_name?: string;
+    phone_code?: string;
+    phone_number?: string;
+  }) => request(T.TokenSchema, '/auth/signup', 'POST', body),
   login: (body: { identifier: string; password: string }) => request(T.TokenSchema, '/auth/login', 'POST', body),
+  socialSession: () => request(T.TokenSchema, '/auth/oauth/session', 'POST'),
   meta: () => request(T.MetaSchema, '/meta'),
   searchPlaces: (query: string) => request(z.array(T.PlaceSchema), `/places/search?q=${encodeURIComponent(query)}`),
   me: () => request(T.ProfileSchema, '/users/me'),

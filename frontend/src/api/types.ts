@@ -59,6 +59,7 @@ export const MetaSchema = z.object({
   cities: z.array(z.object({ id: str, name: str, center: point, radius_km: num })),
   default_city: str,
   demo_trip: z.object({ origin: PlaceSchema, destination: PlaceSchema }).nullable(),
+  sign_in_providers: z.array(str),
 });
 export type Meta = z.infer<typeof MetaSchema>;
 
@@ -142,7 +143,9 @@ export const ImpactSchema = z.object({
 export type Impact = z.infer<typeof ImpactSchema>;
 
 const UserSchema = z.object({
-  id: str, email: str.nullable(), phone: str.nullable(), name: str, location: str, personality_tag: str,
+  id: str, email: str.nullable(), phone: str.nullable(), name: str,
+  first_name: str.default(''), last_name: str.default(''), phone_code: str.default('+91'),
+  location: str, personality_tag: str,
   preferred_modes: z.array(str), avatar_url: str.nullish(), created_at: str.nullish(),
 });
 export const ProfileSchema = z.object({ user: UserSchema, impact: ImpactSchema });
@@ -184,5 +187,13 @@ export interface SelectionRequest {
   origin_name?: string; destination_name?: string;
 }
 export interface ProfileUpdate {
-  name?: string; location?: string; personality_tag?: string; preferred_modes?: string[]; avatar_base64?: string;
+  name?: string;
+  first_name?: string;
+  last_name?: string;
+  phone_code?: string;
+  phone?: string;
+  location?: string;
+  personality_tag?: string;
+  preferred_modes?: string[];
+  avatar_base64?: string;
 }

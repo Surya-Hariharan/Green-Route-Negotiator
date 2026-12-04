@@ -2,27 +2,58 @@
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  /* mobile < 640, tablet 640-1024, desktop >= 1024 (md), wide >= 1440 (lg) */
   --breakpoint-sm: 640px;
-  --breakpoint-md: 1024px;
-  --breakpoint-lg: 1440px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+  --breakpoint-2xl: 1536px;
+
+  --color-accent: #8ee074;
+  --color-accent-hover: #7ed064;
+  --color-forest: #4d7c3e;
+  --color-forest-hover: #5a8f48;
+  --color-ink-dark: #0f1f0c;
 }
 
 @layer base {
   * {
-    border-color: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.14);
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
   }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  #root {
+    display: flex;
+    flex-direction: column;
+  }
+
   body {
+    font-family: var(--font-sans);
     color: #fff;
     background:
-      linear-gradient(to bottom, rgba(0, 0, 0, 0.15) 0%, rgba(0, 0, 0, 0.05) 40%, rgba(0, 0, 0, 0.25) 100%),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.08) 40%, rgba(0, 0, 0, 0.32) 100%),
       url('/home.webp') center 30% / cover no-repeat fixed,
       #1a2b20;
-    min-height: 100dvh;
     overscroll-behavior: none;
+    padding:
+      env(safe-area-inset-top, 0px)
+      env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+    -webkit-font-smoothing: antialiased;
   }
+
   :focus-visible {
     outline: 2px solid #8ee074;
     outline-offset: 2px;
@@ -31,26 +62,49 @@
 
 @layer components {
   .glass-pane {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
-    backdrop-filter: blur(6px);
-    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.24);
     box-shadow:
-      inset 0 1.5px 1.5px 0 rgba(255, 255, 255, 0.45),
-      inset 0 -1px 1px 0 rgba(255, 255, 255, 0.1),
-      0 20px 40px -10px rgba(0, 0, 0, 0.25);
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.35),
+      inset 0 -1px 1px 0 rgba(255, 255, 255, 0.08),
+      0 16px 36px -10px rgba(0, 0, 0, 0.28);
   }
+
   .dark-glass-pane {
-    background: linear-gradient(135deg, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.3));
+    background: linear-gradient(145deg, rgba(10, 18, 12, 0.72), rgba(8, 14, 10, 0.52));
     backdrop-filter: blur(16px);
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow:
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.15),
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.14),
       inset 0 -1px 1px 0 rgba(0, 0, 0, 0.3),
-      0 20px 40px -10px rgba(0, 0, 0, 0.5);
+      0 16px 36px -10px rgba(0, 0, 0, 0.45);
+  }
+
+  .surface-item {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .surface-input {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+
+  .surface-input:focus-within {
+    border-color: rgba(142, 224, 116, 0.55);
+    background: rgba(255, 255, 255, 0.09);
   }
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
