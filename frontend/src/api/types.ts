@@ -49,8 +49,23 @@ export const VerdictSchema = z.object({
 });
 export type Verdict = z.infer<typeof VerdictSchema>;
 
+const CityContextSchema = z.object({
+  id: str, name: str, currency: str, covers_trip: bool, rates_effective_from: str, rates_source: str,
+});
+
+export const PlaceSchema = z.object({ label: str, lat: num, lon: num });
+export const MetaSchema = z.object({
+  demo_mode: bool,
+  cities: z.array(z.object({ id: str, name: str, center: point, radius_km: num })),
+  default_city: str,
+  demo_trip: z.object({ origin: PlaceSchema, destination: PlaceSchema }).nullable(),
+});
+export type Meta = z.infer<typeof MetaSchema>;
+
 export const BaselineSchema = z.object({
   trip_id: str,
+  city: CityContextSchema,
+  departs_at: str,
   current_mode: str,
   modes: z.array(ModeMetricsSchema),
   adjustments: AdjustmentsSchema.nullish(),
@@ -94,15 +109,30 @@ export const ExplanationSchema = z.object({
   summary: str, reason: str, decision: z.enum(['SWITCH', 'STAY', 'RECOMMEND']), limitations: z.array(str),
 });
 
-const CandidateSchema = z.object({
-  commuter_id: str, commuter_name: str, compatibility_score: num, cooperation_type: str,
-  estimated_user_cost_saving_inr: num, estimated_carbon_saved_g: num, cooperation_narrative: str,
+export const RequestStateSchema = z.object({ id: str, status: str });
+const RideMatchSchema = z.object({
+  offer_id: str, driver_name: str, driver_mode: str, departs_at: str, cooperation_type: str, compatibility_score: num,
+  origin_name: str, destination_name: str, pickup_gap_m: num, remaining_distance_m: num, seats_left: num,
+  estimated_user_cost_saving_inr: num, estimated_carbon_saved_g: num, request: RequestStateSchema.nullable(),
+  is_demo: bool,
 });
-export const CooperationSchema = z.object({
-  candidates: z.array(CandidateSchema),
-  negotiation: z.object({ user_position: str, commuter_position: str, mediator_deal: str }).nullable(),
-});
+export type RideMatch = z.infer<typeof RideMatchSchema>;
+export const CooperationSchema = z.object({ candidates: z.array(RideMatchSchema), can_request: bool, note: str });
 export type Cooperation = z.infer<typeof CooperationSchema>;
+
+const ContactSchema = z.object({ email: str.nullable(), phone: str.nullable() });
+export type Contact = z.infer<typeof ContactSchema>;
+export const OfferSchema = z.object({
+  id: str, mode: str, origin_name: str, destination_name: str, departs_at: str, window_min: num, seats: num,
+  seats_left: num, status: str,
+  requests: z.array(RequestStateSchema.extend({ rider_name: str, created_at: str, contact: ContactSchema.nullable() })),
+});
+export type OfferView = z.infer<typeof OfferSchema>;
+export const OutgoingRequestSchema = RequestStateSchema.extend({
+  trip_id: str.nullable(), driver_name: str, mode: str, origin_name: str, destination_name: str, departs_at: str,
+  contact: ContactSchema.nullable(),
+});
+export type OutgoingRequest = z.infer<typeof OutgoingRequestSchema>;
 
 export const ImpactSchema = z.object({
   total_trips: num, green_choices: num, carbon_saved_g: num, cost_saved_inr: num,
@@ -141,7 +171,13 @@ export type Objection = keyof typeof OBJECTIONS;
 
 export interface BaselineRequest {
   origin_lon: number; origin_lat: number; dest_lon: number; dest_lat: number;
-  current_mode?: TravelMode; willing_to_carpool?: boolean;
+  current_mode?: TravelMode; willing_to_carpool?: boolean; departs_at?: string;
+}
+export interface RideOfferRequest {
+  mode: 'car' | 'two_wheeler';
+  origin_lat: number; origin_lon: number; origin_name: string;
+  dest_lat: number; dest_lon: number; destination_name: string;
+  departs_at: string; window_min: number; seats: number;
 }
 export interface SelectionRequest {
   selected_mode: TravelMode;

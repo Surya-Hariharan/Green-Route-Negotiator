@@ -3,6 +3,7 @@ import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
 import { Key, Layers, Map as MapIcon, Maximize2, Minus, Plus, Satellite } from 'lucide-react';
 import type { ModeMetrics } from '@/api/types';
 import { Loading } from '@/components/Primitives';
+import { useMeta } from '@/hooks/useMeta';
 import { cn, fmt, modeInfo } from '@/lib/modes';
 
 const API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
@@ -103,15 +104,18 @@ export function MapView({ routes, selected }: { routes: ModeMetrics[]; selected:
   const [map, setMap] = useState<google.maps.Map>(); // state, so routes draw once the map is ready
   const [failure, setFailure] = useState<string>();
   const [satellite, setSatellite] = useState(false);
+  // Before a route is drawn the map rests on the default city.
+  const meta = useMeta().data;
+  const [lon, lat] = meta?.cities.find((c) => c.id === meta.default_city)?.center ?? [];
 
   useEffect(() => {
-    if (!API_KEY) return;
+    if (!API_KEY || lat === undefined || lon === undefined) return;
     let live = true;
     loadMaps()
       .then(() => {
         if (!live || !container.current) return;
         setMap(new google.maps.Map(container.current, {
-          center: { lat: 13.03, lng: 80.23 }, zoom: 14, disableDefaultUI: true,
+          center: { lat, lng: lon }, zoom: 13, disableDefaultUI: true,
           styles: [{ featureType: 'poi', elementType: 'labels', stylers: [{ visibility: 'off' }] }],
         }));
       })
@@ -119,7 +123,7 @@ export function MapView({ routes, selected }: { routes: ModeMetrics[]; selected:
     return () => {
       live = false;
     };
-  }, []);
+  }, [lat, lon]);
 
   const recenter = useCallback(() => {
     if (map) fit(map, routes);
@@ -144,7 +148,7 @@ export function MapView({ routes, selected }: { routes: ModeMetrics[]; selected:
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl bg-slate-900/90 p-6 text-center text-xs text-white/70">
         <Key className="h-6 w-6 text-amber-400" />
         <h3 className="text-sm font-bold text-white">{failure ? 'Google Maps failed to load' : 'Google Maps API Key Required'}</h3>
-        <p>{failure ?? 'Add VITE_GOOGLE_MAPS_API_KEY to frontend/.env to show the live map.'}</p>
+        <p>{failure ?? 'Add VITE_GOOGLE_MAPS_API_KEY to frontend/.env.local to show the live map.'}</p>
       </div>
     );
   }

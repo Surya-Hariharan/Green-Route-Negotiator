@@ -9,8 +9,8 @@ import { useSaveProfile } from '@/hooks/useSaveProfile';
 
 const FIELDS = [
   ['name', 'Full Name', 'Your name'],
-  ['location', 'City / Primary Region', 'e.g. Chennai, TN'],
-  ['personality_tag', 'Commuter Tagline', 'e.g. Eco-Smart Daily Commuter'],
+  ['location', 'City / Primary Region', 'Where you usually travel'],
+  ['personality_tag', 'Commuter Tagline', 'A line about how you travel'],
 ] as const;
 
 export function EditProfile({ onClose }: { onClose: () => void }) {

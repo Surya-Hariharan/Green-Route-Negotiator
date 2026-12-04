@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { api } from '@/api/client';
 import { Award, Calendar, Camera, Car, History, Leaf, LogOut, MapPin, Pencil, TreeDeciduous, User } from 'lucide-react';
 import { useAuth, useProfile } from '@/auth/useAuth';
 import { JourneyCard } from '@/components/JourneyCard';
@@ -18,6 +20,7 @@ function ProfileCard() {
   const [editing, setEditing] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const save = useSaveProfile();
+  const remove = useMutation({ mutationFn: api.deleteMe, onSuccess: signOut });
   const since = user.created_at ? new Date(user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '—';
   const stats = [
     ['Avoided CO₂', `${savedKg} kg`], ['Cost Saved', `₹${Math.round(impact.cost_saved_inr)}`],
@@ -45,7 +48,7 @@ function ProfileCard() {
             <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{user.name}</h2>
             <span className="text-sm font-semibold text-[#8EE074]">{user.personality_tag}</span>
             <div className="flex flex-wrap gap-4 text-xs text-white/70">
-              <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> {user.location}</span>
+              {user.location && <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5" /> {user.location}</span>}
               <span className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5" /> Member since {since}</span>
             </div>
           </div>
@@ -89,6 +92,15 @@ function ProfileCard() {
           </div>
         ))}
       </div>
+      <button
+        type="button"
+        disabled={remove.isPending}
+        onClick={() => window.confirm('Delete your account, trips, preferences and rides? This cannot be undone.') && remove.mutate()}
+        className="w-fit cursor-pointer text-[11px] text-red-300/80 underline disabled:opacity-50"
+      >
+        Delete account
+      </button>
+      {remove.error && <ErrorNote error={remove.error} />}
       {editing && <EditProfile onClose={() => setEditing(false)} />}
     </div>
   );

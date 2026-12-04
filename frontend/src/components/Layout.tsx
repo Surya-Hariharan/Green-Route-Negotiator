@@ -5,6 +5,7 @@ import { cn } from '@/lib/modes';
 
 const LINKS = [
   { to: '/trip', label: 'Trip' },
+  { to: '/rides', label: 'Rides' },
   { to: '/how-it-works', label: 'How It Works' },
   { to: '/impact', label: 'Impact' },
 ];

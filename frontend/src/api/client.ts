@@ -72,7 +72,10 @@ export const api = {
   signup: (body: { identifier: string; password: string; name: string }) =>
     request(T.TokenSchema, '/auth/signup', 'POST', body),
   login: (body: { identifier: string; password: string }) => request(T.TokenSchema, '/auth/login', 'POST', body),
+  meta: () => request(T.MetaSchema, '/meta'),
+  searchPlaces: (query: string) => request(z.array(T.PlaceSchema), `/places/search?q=${encodeURIComponent(query)}`),
   me: () => request(T.ProfileSchema, '/users/me'),
+  deleteMe: async () => void (await send('/users/me', 'DELETE')),
   updateMe: (body: T.ProfileUpdate) => request(T.ProfileSchema, '/users/me', 'PUT', body),
   history: () => request(z.array(T.JourneySchema), '/users/me/history'),
   impact: () => request(T.ImpactSchema, '/users/me/impact'),
@@ -81,7 +84,15 @@ export const api = {
   surge: (id: string) => request(T.SurgeSchema, trip(id, 'condition-change'), 'POST'),
   select: (id: string, body: T.SelectionRequest) => request(T.SelectionSchema, trip(id, 'selection'), 'POST', body),
   negotiation: (id: string) => request(T.NegotiationSchema, trip(id, 'negotiation'), 'POST'),
-  cooperation: (id: string) => request(T.CooperationSchema, trip(id, 'cooperation?departure_hour=8.5'), 'POST'),
+  cooperation: (id: string) => request(T.CooperationSchema, trip(id, 'cooperation'), 'POST'),
+  requestRide: (body: { offer_id: string; trip_id: string }) => request(T.RequestStateSchema, '/rides/requests', 'POST', body),
+  myRequests: () => request(z.array(T.OutgoingRequestSchema), '/rides/requests/mine'),
+  withdrawRequest: async (id: string) => void (await send(`/rides/requests/${encodeURIComponent(id)}`, 'DELETE')),
+  decideRequest: async (id: string, accept: boolean) =>
+    void (await send(`/rides/requests/${encodeURIComponent(id)}/decision`, 'POST', { accept })),
+  publishRide: (body: T.RideOfferRequest) => request(T.OfferSchema, '/rides/offers', 'POST', body),
+  myOffers: () => request(z.array(T.OfferSchema), '/rides/offers/mine'),
+  cancelOffer: async (id: string) => void (await send(`/rides/offers/${encodeURIComponent(id)}`, 'DELETE')),
   explanation: (id: string, objection?: T.Objection) =>
     request(T.ExplanationSchema, trip(id, 'explanation'), 'POST', { objection_category: objection }),
   speechStatus: () => request(T.SpeechStatusSchema, '/speech/status'),

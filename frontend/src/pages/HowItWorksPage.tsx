@@ -37,7 +37,7 @@ export function HowItWorksPage() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 text-white sm:px-6">
       <header className="flex flex-col items-center justify-between gap-4 border-b border-white/10 pb-4 md:flex-row">
         <h1 className="flex items-center gap-3 text-3xl font-extrabold md:text-4xl"><Cpu className="h-8 w-8 text-[#8EE074]" /> How GreenRoute Works</h1>
-        <Link to="/trip" className="flex items-center gap-2 rounded-xl bg-[#8EE074] px-6 py-3 text-sm font-extrabold text-black">Launch Live Demo <ArrowRight className="h-5 w-5" /></Link>
+        <Link to="/trip" className="flex items-center gap-2 rounded-xl bg-[#8EE074] px-6 py-3 text-sm font-extrabold text-black">Plan a Trip <ArrowRight className="h-5 w-5" /></Link>
       </header>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card title="Specialist Agent Negotiation" Icon={BrainCircuit} wide delay={0}>

@@ -15,6 +15,7 @@ const TripPage = page(() => import('@/pages/trip/TripPage'), (m) => m.TripPage);
 const HowItWorksPage = page(() => import('@/pages/HowItWorksPage'), (m) => m.HowItWorksPage);
 const ImpactPage = page(() => import('@/pages/ImpactPage'), (m) => m.ImpactPage);
 const ProfilePage = page(() => import('@/pages/profile/ProfilePage'), (m) => m.ProfilePage);
+const RidesPage = page(() => import('@/pages/rides/RidesPage'), (m) => m.RidesPage);
 const LoginPage = page(() => import('@/pages/AuthPage'), (m) => m.LoginPage);
 const SignUpPage = page(() => import('@/pages/AuthPage'), (m) => m.SignUpPage);
 
@@ -67,6 +68,7 @@ const router = createBrowserRouter([
               { path: '/', element: <HomePage /> },
               { path: '/trip', element: lazily(<TripPage />) },
               { path: '/trip/:tripId', element: lazily(<TripPage />) },
+              { path: '/rides', element: lazily(<RidesPage />) },
               { path: '/profile', element: lazily(<ProfilePage />) },
             ],
           },

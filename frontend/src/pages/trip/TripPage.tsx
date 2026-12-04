@@ -8,7 +8,8 @@ import { ErrorNote, Loading } from '@/components/Primitives';
 import { LocationInput } from '@/components/map/LocationInput';
 import type { LocationPoint } from '@/lib/places';
 import { Adjustments, NegotiationFeed } from './AgentPanels';
-import { Choice, Comparison, Cooperation, Explanation, SurgeResult } from './TripSections';
+import { Cooperation } from './Cooperation';
+import { Choice, Comparison, Explanation, SurgeResult } from './TripSections';
 
 const MapView = lazy(() => import('@/components/map/MapView').then((m) => ({ default: m.MapView })));
 
@@ -65,6 +66,7 @@ export function TripPage() {
   const [destination, setDestination] = useState(state.destination ?? null);
   const [selected, setSelected] = useState<TravelMode>((baseline?.current_mode as TravelMode) ?? 'car');
   const [objection, setObjection] = useState<Objection>();
+  const [leaving, setLeaving] = useState(''); // empty: now
 
   const plan = useMutation({
     mutationFn: (mode: TravelMode) =>
@@ -72,6 +74,7 @@ export function TripPage() {
         origin_lon: origin!.lon, origin_lat: origin!.lat,
         dest_lon: destination!.lon, dest_lat: destination!.lat,
         current_mode: mode, willing_to_carpool: willingToCarpool,
+        departs_at: leaving ? new Date(leaving).toISOString() : undefined,
       }),
     onSuccess: (data) => {
       trip.surge.reset();
@@ -110,6 +113,11 @@ export function TripPage() {
                 <LocationInput value={value} onChange={set} placeholder={label === 'From' ? 'Select origin…' : 'Select destination…'} disabled={busy} />
               </div>
             ))}
+            <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs">
+              <span className="w-12 shrink-0 font-medium text-white/40">Leaving</span>
+              <input type="datetime-local" value={leaving} disabled={busy} onChange={(e) => setLeaving(e.target.value)} className="w-full bg-transparent font-semibold text-white outline-none [color-scheme:dark]" />
+              {!leaving && <span className="text-white/40">now</span>}
+            </label>
             <button
               type="button"
               disabled={busy || !origin || !destination}
@@ -120,6 +128,11 @@ export function TripPage() {
               {plan.isPending ? 'Computing Route…' : baseline ? 'Recalculate Route' : 'Find Best Route'}
             </button>
             {plan.error && <ErrorNote error={plan.error} />}
+            {baseline && !baseline.city.covers_trip && (
+              <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-2.5 text-[11px] text-amber-200">
+                This trip starts outside the covered cities, so {baseline.city.name}'s fares and emission figures are used.
+              </p>
+            )}
           </section>
           {baseline && (
             <>
@@ -138,7 +151,7 @@ export function TripPage() {
               {surge.error && <ErrorNote error={surge.error} onRetry={() => surge.mutate()} />}
               {surged && <SurgeResult surge={surged} />}
               {baseline.adjustments && <Adjustments adjustments={baseline.adjustments} />}
-              {(selected === 'car' || selected === 'shared_car') && willingToCarpool && <Cooperation query={trip.cooperation} />}
+              {(selected === 'car' || selected === 'shared_car') && willingToCarpool && <Cooperation query={trip.cooperation} tripId={baseline.trip_id} />}
               <Choice
                 selected={selected}
                 result={trip.selected}

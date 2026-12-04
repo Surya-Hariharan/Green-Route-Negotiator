@@ -2,7 +2,7 @@
 import { Link } from 'react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, ThumbsUp } from 'lucide-react';
-import { OBJECTIONS, type Baseline, type Cooperation as Coop, type ModeMetrics, type Objection, type Preference, type SelectionResult, type Surge, type TravelMode } from '@/api/types';
+import { OBJECTIONS, type Baseline, type ModeMetrics, type Objection, type Preference, type SelectionResult, type Surge, type TravelMode } from '@/api/types';
 import { Bar, ErrorNote, Loading, Section } from '@/components/Primitives';
 import { SpeakButton } from '@/components/SpeakButton';
 import { cn, fmt, MODE_IDS, modeInfo, MODES } from '@/lib/modes';
@@ -98,41 +98,6 @@ export function SurgeResult({ surge }: { surge: Surge }) {
         )}
         <p className="text-[10px] text-white/50">{surge.traffic_disclosure}</p>
       </div>
-    </Section>
-  );
-}
-
-const COOP_LABEL: Record<string, string> = { shared_ride: 'Shared Ride', relay: 'Relay', shared_first_leg: 'Shared First Leg' };
-
-export function Cooperation({ query }: { query: UseQueryResult<Coop> }) {
-  const { data, error, isFetching, refetch } = query;
-  const best = data?.candidates[0];
-  return (
-    <Section title="Mobility Cooperation" aside={<><button type="button" onClick={() => void refetch()} className="cursor-pointer font-bold underline">Re-check</button> Simulated commuters</>}>
-      {isFetching && <Loading label="Finding overlapping commuters…" className="min-h-12" />}
-      {error && <ErrorNote error={error} onRetry={() => void refetch()} />}
-      {data && !best && <p className="rounded-xl bg-white/5 p-3 text-xs text-white/60">No overlapping commuter journeys found for this route.</p>}
-      {data?.candidates.map((c, i) => (
-        <div key={c.commuter_id} className={cn('flex flex-col gap-1.5 rounded-xl border border-white/20 p-3 text-xs', i ? 'bg-white/5' : 'bg-[#4D7C3E]/20')}>
-          <span className="flex justify-between gap-2 font-bold text-white">
-            {COOP_LABEL[c.cooperation_type] ?? c.cooperation_type} with {c.commuter_name}
-            <span className="text-[10px] text-[#8EE074]">{Math.round(c.compatibility_score * 100)}% Match</span>
-          </span>
-          <p className="text-[11px] text-white/70">{c.cooperation_narrative}</p>
-          <p className="flex gap-4 font-bold">
-            <span className="text-amber-300">You save ₹{c.estimated_user_cost_saving_inr}</span>
-            <span className="text-[#8EE074]">{c.estimated_carbon_saved_g}g CO₂ prevented</span>
-          </p>
-        </div>
-      ))}
-      {best && data?.negotiation && (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/40 p-3 text-xs">
-          <span className="text-[10px] font-bold uppercase text-white/50">AI Mediation</span>
-          <p><b className="text-sky-400">You:</b> {data.negotiation.user_position}</p>
-          <p><b className="text-amber-400">{best.commuter_name}:</b> {data.negotiation.commuter_position}</p>
-          <p className="text-[#8EE074]"><b>Deal:</b> {data.negotiation.mediator_deal}</p>
-        </div>
-      )}
     </Section>
   );
 }

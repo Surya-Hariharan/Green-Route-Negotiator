@@ -1,13 +1,14 @@
 import { Link, useNavigate } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, Car, Clock, Fuel, Leaf, MessageSquareText, Scale } from 'lucide-react';
+import type { Meta } from '@/api/types';
 import { api } from '@/api/client';
 import { ErrorNote } from '@/components/Primitives';
-import { DEMO_TRIP } from '@/lib/places';
+import { useMeta } from '@/hooks/useMeta';
 import type { TripState } from '@/pages/trip/TripPage';
 
 const FACTS = [
-  { Icon: Car, value: '5', label: 'Modes Compared' },
+  { Icon: Car, value: 'Share', label: 'Rides With Others' },
   { Icon: MessageSquareText, value: '4', label: 'Specialist Agents' },
   { Icon: Scale, value: '2', label: 'Negotiation Rounds' },
   { Icon: Leaf, value: 'Learns', label: 'Your Preference' },
@@ -19,9 +20,10 @@ const REASONS = [
 ];
 const HEADLINE = 'text-4xl font-extrabold leading-[1.08] tracking-[0.03em] drop-shadow-sm sm:text-5xl lg:text-[3.5rem]';
 
-export function HomePage() {
+/** Shown only when the server runs in demo mode. */
+function DemoRoute({ trip }: { trip: NonNullable<Meta['demo_trip']> }) {
   const navigate = useNavigate();
-  const { origin, destination, approxDistanceKm } = DEMO_TRIP;
+  const { origin, destination } = trip;
   const demo = useMutation({
     mutationFn: () =>
       api.baseline({
@@ -33,7 +35,23 @@ export function HomePage() {
       navigate(`/trip/${baseline.trip_id}`, { state });
     },
   });
+  return (
+    <div className="glass-pane rounded-[24px] p-4">
+      <span className="text-[11px] font-semibold text-white/70">Try the Demo Route</span>
+      <h4 className="text-xs font-bold text-white sm:text-sm">{origin.label} → {destination.label}</h4>
+      <p className="mt-1 text-[11px] text-[#8EE074]">Demo mode: includes invented drivers and transit estimates</p>
+      <div className="mt-1.5 flex justify-end">
+        <button type="button" onClick={() => demo.mutate()} disabled={demo.isPending} className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#8EE074] disabled:opacity-60">
+          {demo.isPending ? 'Loading…' : 'View Route'} <ArrowRight className="h-2.5 w-2.5" />
+        </button>
+      </div>
+      {demo.error && <ErrorNote error={demo.error} />}
+    </div>
+  );
+}
 
+export function HomePage() {
+  const demoTrip = useMeta().data?.demo_trip;
   return (
     <div className="flex w-full flex-1 flex-col items-center justify-center gap-10 px-6 py-6 sm:px-10 lg:flex-row lg:items-end lg:justify-between lg:px-14 lg:py-8">
       <div className="flex w-full max-w-lg flex-col">
@@ -71,20 +89,7 @@ export function HomePage() {
             </div>
           ))}
         </div>
-        <div className="glass-pane rounded-[24px] p-4">
-          <span className="text-[11px] font-semibold text-white/70">Try the Demo Route</span>
-          <h4 className="text-xs font-bold text-white sm:text-sm">{origin.label} → {destination.label}</h4>
-          <p className="mt-1 flex gap-3 text-[11px] text-white/85">
-            <span>~{approxDistanceKm} km</span>
-            <span className="text-[#8EE074]">Full negotiation + surge demo</span>
-          </p>
-          <div className="mt-1.5 flex justify-end">
-            <button type="button" onClick={() => demo.mutate()} disabled={demo.isPending} className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#8EE074] disabled:opacity-60">
-              {demo.isPending ? 'Loading…' : 'View Route'} <ArrowRight className="h-2.5 w-2.5" />
-            </button>
-          </div>
-          {demo.error && <ErrorNote error={demo.error} />}
-        </div>
+        {demoTrip && <DemoRoute trip={demoTrip} />}
       </div>
     </div>
   );

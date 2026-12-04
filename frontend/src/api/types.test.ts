@@ -6,7 +6,8 @@ const mode = {
   available: true, routing_source: 'google-maps', route_geometry: { type: 'LineString', coordinates: [[76.9, 10.9]] },
 };
 const baseline = {
-  trip_id: 't1', current_mode: 'car', modes: [mode], scores: {}, excluded: {},
+  trip_id: 't1', current_mode: 'car', modes: [mode], scores: {}, excluded: {}, departs_at: '2030-01-01T10:00:00Z',
+  city: { id: 'c', name: 'C', currency: 'INR', covers_trip: true, rates_effective_from: '2026-01-01', rates_source: 's' },
   verdict: {
     scenario: 'baseline', decision: 'RECOMMEND', current_mode: 'car', recommended_mode: 'car', top_mode: 'car',
     reason: 'best score', blocked: {},
