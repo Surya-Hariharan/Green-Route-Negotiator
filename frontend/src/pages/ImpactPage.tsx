@@ -112,7 +112,7 @@ function Recent({ journeys }: { journeys: Journey[] }) {
             </span>
           </span>
           <span className="shrink-0 font-bold text-[#8EE074]">
-            -{(j.carbon_saved_vs_car_g / 1000).toFixed(1)} kg · <span className="text-amber-300">₹{Math.round(j.cost_inr)}</span>
+            {(j.carbon_saved_vs_car_g / 1000).toFixed(1)} kg CO₂ saved · <span className="text-amber-300">₹{Math.round(j.cost_inr)}</span>
           </span>
         </div>
       ))}

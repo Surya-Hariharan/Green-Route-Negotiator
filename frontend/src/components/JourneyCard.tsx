@@ -40,7 +40,7 @@ export function JourneyCard({ journey: j }: { journey: Journey }) {
     ['Time', `${minutes} min`],
     ['Cost', `₹${Math.round(j.cost_inr)}`],
     ['CO₂', `${Math.round(j.carbon_g)}g`],
-    ['Avoided', `-${avoided}g`],
+    ['CO₂ saved', `${avoided}g`],
   ];
 
   async function share() {

@@ -56,6 +56,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Mobile requests not matching the API; the microphone staying on after a quick tap.
 - Sign-up with an email and a phone number failing; taken or removed phone numbers reported wrongly.
 - Hardcoded figures shown as real.
+- The demo card promising transit estimates it could not show without live routing.
+- Saved CO₂ displayed as a negative number in journey history.
+- "Get Started" shown to people already signed in.
 
 ### 🗑️ Removed
 

@@ -14,9 +14,10 @@ const LINKS = [
 export function Header() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const { profile: authProfile } = useAuth();
+  const { profile: authProfile, signedIn } = useAuth();
   const avatarUrl = authProfile?.user.avatar_url;
 
+  // For visitors only: someone signed in already has the navigation.
   const getStarted = (
     <button
       type="button"
@@ -78,7 +79,7 @@ export function Header() {
         </nav>
 
         <div className="hidden shrink-0 items-center gap-2.5 md:flex">
-          {getStarted}
+          {!signedIn && getStarted}
           {profile}
         </div>
 
@@ -113,18 +114,7 @@ export function Header() {
               {link.label}
             </NavLink>
           ))}
-          <div className="mt-1 flex justify-stretch border-t border-white/10 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate('/trip');
-              }}
-              className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#4D7C3E] px-4 text-sm font-semibold text-white"
-            >
-              Get Started <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+          {!signedIn && <div className="mt-1 grid border-t border-white/10 pt-2">{getStarted}</div>}
         </div>
       )}
     </header>

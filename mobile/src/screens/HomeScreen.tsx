@@ -245,7 +245,7 @@ export function HomeScreen() {
       {demo && (
         <Section title="TRY THE DEMO ROUTE" variant="accent">
           <Text style={text.strong}>{demo.origin.label} → {demo.destination.label}</Text>
-          <Text style={text.muted}>Demo mode: includes invented drivers and transit estimates</Text>
+          <Text style={text.muted}>Demo mode: invented drivers. Transit estimates need live routing.</Text>
           <Button
             title={loading === 'demo' ? 'Loading…' : 'View Route'}
             variant="glass"

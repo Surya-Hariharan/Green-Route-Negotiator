@@ -55,7 +55,7 @@ function DemoRoute({ trip }: { trip: NonNullable<Meta['demo_trip']> }) {
       <h4 className="text-xs font-bold text-white sm:text-sm">
         {origin.label} → {destination.label}
       </h4>
-      <p className="text-[11px] text-[#8EE074]/90">Demo mode: includes sample drivers and transit estimates</p>
+      <p className="text-[11px] text-[#8EE074]/90">Demo mode: sample drivers. Transit estimates need live routing.</p>
       {demo.error && <ErrorNote error={demo.error} />}
     </div>
   );
