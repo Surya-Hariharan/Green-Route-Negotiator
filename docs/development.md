@@ -2,7 +2,7 @@
 
 ## Setup
 
-Requirements: Python 3.11–3.13, Node 22 (or 20.19+), and for mobile an Android SDK or Xcode. Commands are in the
+Requirements: Python 3.11–3.15, Node 24 or newer (or 22.22+), and for mobile an Android SDK or Xcode. Commands are in the
 [README](../README.md#quick-start). Environment variables are listed in [deployment.md](deployment.md#environment-variables).
 
 Without keys the backend serves the fixed demo trip (Tidel Park → PSG Tech) from a cached route and uses templates in

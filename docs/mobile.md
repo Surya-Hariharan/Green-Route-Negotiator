@@ -1,6 +1,6 @@
 # Mobile app
 
-Expo SDK 54 / React Native, React Navigation, `react-native-maps`.
+Expo SDK 58 / React Native 0.88 (New Architecture), React Navigation, `react-native-maps`.
 
 ## Screens
 

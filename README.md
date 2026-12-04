@@ -18,7 +18,7 @@ carbon, lets four specialist agents adjust and argue over those figures, and lea
 
 ## Quick start
 
-Needs Python 3.11–3.13 and Node 22 (or 20.19+).
+Needs Python 3.11–3.15 and Node 24 or newer (or 22.22+).
 
 ```bash
 # API on http://localhost:8000 (interactive docs at /docs)

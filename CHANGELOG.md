@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 
 ### Changed
 
+- Dependencies updated to current stable releases, including Expo SDK 58, React Native 0.88, React Router 8,
+  TypeScript 7 (web), Vite 8.4 and Vitest 5. Node 22.22+ and Python up to 3.15 are supported.
 - **License changed from MIT to Apache 2.0.**
 - Codebase rewritten to roughly a third of its previous size, with a flat backend layout.
 - Files and directories renamed to one convention.
