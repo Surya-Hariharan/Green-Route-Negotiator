@@ -49,6 +49,12 @@ Proposals are summed per mode and channel, then capped at the larger of 60% of t
 - Presets: speed .70/.20/.10, cost .20/.70/.10, carbon .10/.20/.70.
 - Learning: `w = max(0.01, w + 0.05 × (chosen − recommended))`, renormalized. Re-confirming the same mode does nothing.
 
+### Verdicts
+
+`core/coordinator.py` is the only code that picks a winner. The baseline recommends the highest utility. A changed
+scenario applies the switch rule below. Each result is stored on the trip as an `Evaluation` (figures plus verdict), and
+everything downstream reads it.
+
 ### Surge and switching
 
 Car duration × 1.5. Switch only if utility gain ≥ 0.15 **and** (≥ 5 min, ≥ ₹15 or ≥ 100 g CO₂ saved). Ties within

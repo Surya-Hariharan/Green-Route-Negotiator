@@ -4,8 +4,9 @@ import pytest
 
 from app.core import guardrails
 from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, apply_carpool_discount, aqi_factor, enrich
-from app.core.models import ModeMetrics, RouteMetrics, UtilityScore
-from app.core.utility import compute_utility_scores, evaluate_switch
+from app.core.coordinator import switch_verdict
+from app.core.models import ModeMetrics, RouteMetrics, UtilityScore, Verdict
+from app.core.utility import compute_utility_scores
 from app.schemas import AgentArgument, CoordinatorNarration, Transcript
 from app.services.llm import _fallback_negotiation
 from app.services.voice import parse_heuristic
@@ -35,7 +36,9 @@ def test_switch_needs_both_gates(alt_utility, alt_minutes, expected):
     metrics = {"car": mode("car", 30, 20, 100), "bus": mode("bus", alt_minutes, 19, 99)}
     scores = {k: UtilityScore(mode=k, norm_time=0, norm_cost=0, norm_carbon=0, utility=u)
               for k, u in (("car", 0.5), ("bus", alt_utility))}
-    assert evaluate_switch("car", metrics, scores).decision == expected
+    verdict = switch_verdict("car", metrics, scores)
+    assert verdict.decision == expected
+    assert verdict.recommended_mode == ("bus" if expected == "SWITCH" else "car")
 
 
 def test_factors():
@@ -66,8 +69,13 @@ def test_carpool_discount():
 MODES = {"car": mode("car", 20, 60, 800), "cycling": mode("cycling", 30, 1, 0)}
 
 
+def verdict_for(winner, decision="RECOMMEND"):
+    return Verdict(scenario="baseline", decision=decision, current_mode=winner, recommended_mode=winner,
+                   top_mode="cycling", reason="test")
+
+
 def test_guardrails_reject_override_and_invented_numbers():
-    good = _fallback_negotiation(MODES, "cycling", None)
+    good = _fallback_negotiation(MODES, verdict_for("cycling"), None)
     guardrails.validate_transcript(good, MODES, "cycling", None)
     for change in ({"winner": "car"}, {"summary": "It saves 999 rupees."}):
         bad = good.model_copy(update={"coordinator": good.coordinator.model_copy(update=change)})
@@ -77,6 +85,12 @@ def test_guardrails_reject_override_and_invented_numbers():
                       round_2=[], coordinator=CoordinatorNarration(winner="car", summary="", provider="x"))
     with pytest.raises(guardrails.GuardrailError):
         guardrails.validate_transcript(liar, MODES, "car", None)
+
+
+def test_fallback_debate_explains_a_stay_that_overrules_the_top_score():
+    talk = _fallback_negotiation(MODES, verdict_for("car", "STAY"), None)
+    assert talk.coordinator.winner == "car" and "stay with car" in talk.coordinator.summary
+    assert all("stay with car" in a.message for a in talk.round_2)
 
 
 def test_weather_agent_backs_enclosed_modes_in_rain():

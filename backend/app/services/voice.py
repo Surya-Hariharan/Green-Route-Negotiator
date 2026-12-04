@@ -171,6 +171,7 @@ async def interpret(body: schemas.VoiceInterpretRequest) -> schemas.VoiceInterpr
 
 _SPOKEN_MODE = {"car": "a car", "two_wheeler": "a two-wheeler", "cycling": "your bicycle", "bus": "the bus",
                 "metro": "the metro"}
+_SPOKEN_ACTION = {"RECOMMEND": "taking", "SWITCH": "switching to", "STAY": "sticking with"}
 _PRIORITY_PHRASE = {"speed": "you're in a hurry", "cost": "you want to keep the cost down",
                     "carbon": "you want the greenest option"}
 
@@ -183,20 +184,22 @@ def _join(items: list[str]) -> str:
 
 def build_script(trip: Trip, destination_label: str | None, priority: str | None) -> str:
     """Built from the trip's own numbers, never by an LLM: a listener cannot check them on screen."""
-    mode = trip.best_mode or trip.current_mode
-    best = trip.baseline_metrics.get(mode)
+    verdict, metrics = trip.evaluation.verdict, trip.evaluation.metrics
+    mode = verdict.recommended_mode
+    best = metrics.get(mode)
     if best is None or not best.usable:
         raise DecisionFailureError("this trip has no usable recommendation to read out")
     destination = ", ".join([p.strip() for p in (destination_label or "").split(",") if p.strip()][:2])
     because = f", since {_PRIORITY_PHRASE[priority]}" if priority in _PRIORITY_PHRASE else ""
-    parts = [f"To reach {destination or 'your destination'}{because}, I recommend taking {_SPOKEN_MODE[mode]}."]
+    action = f"{_SPOKEN_ACTION[verdict.decision]} {_SPOKEN_MODE[mode]}"
+    parts = [f"To reach {destination or 'your destination'}{because}, I recommend {action}."]
     cost, carbon = round(best.estimated_cost_inr), round(best.estimated_carbon_g)
     parts.append("It takes " + _join([
         f"about {round(best.duration_min)} minutes",
         f"costs around {cost} rupees" if cost else "costs nothing",
         f"emits about {carbon} grams of CO2" if carbon else "produces no emissions",
     ]) + ".")
-    car = trip.baseline_metrics.get("car")
+    car = metrics.get("car")
     if mode != "car" and car and car.usable:
         savings = [f"{round(d)} {unit}" for d, unit in (
             (car.estimated_cost_inr - best.estimated_cost_inr, "rupees"),

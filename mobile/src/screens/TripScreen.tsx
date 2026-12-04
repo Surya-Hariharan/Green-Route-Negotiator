@@ -35,8 +35,9 @@ export function TripScreen() {
   const { surge } = trip.results;
   const planning = Boolean(trip.busy.plan);
   const modes = surge?.after.modes ?? baseline.modes;
-  const decision = surge?.switch_decision;
-  const mapMode = decision?.recommended_mode ?? trip.selected;
+  // The verdict in force: the surge's once applied, otherwise the baseline's.
+  const verdict = surge?.verdict ?? baseline.verdict;
+  const mapMode = surge && verdict.decision !== 'STAY' ? verdict.recommended_mode : trip.selected;
   const short = (label: string) => label.split(',')[0];
 
   return (
@@ -64,8 +65,14 @@ export function TripScreen() {
 
       <ErrorBanner message={trip.error} />
       <RouteMap routes={modes} selected={mapMode} caption={`${short(origin.label)} → ${short(destination.label)}`} />
-      {narration && <Spoken narration={narration} />}
-      <Comparison baseline={baseline} modes={modes} selected={trip.selected} onSelect={trip.select} />
+      {narration && !surge && <Spoken narration={narration} />}
+      <Comparison
+        modes={modes}
+        utilities={surge?.after.utilities ?? baseline.utilities}
+        recommended={verdict.recommended_mode}
+        selected={trip.selected}
+        onSelect={trip.select}
+      />
       <Surge trip={trip} />
       {surge && <Decision surge={surge} />}
       <Choice trip={trip} />

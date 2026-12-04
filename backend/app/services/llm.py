@@ -7,7 +7,7 @@ from functools import lru_cache
 
 from app.config import get_settings
 from app.core import guardrails
-from app.core.models import AGENT_ROLES
+from app.core.models import AGENT_ROLES, Verdict
 from app.errors import LLMFailureError
 from app.schemas import AgentArgument, CoordinatorNarration, ExplanationResponse, Transcript, TravelerNegotiation
 
@@ -140,12 +140,34 @@ _VOICES = """The 4 agents: speed (lowest duration_min), cost (lowest estimated_c
 estimated_carbon_g), weather (enclosed modes in rain, otherwise the quickest). Each agent's position is fixed \
 by the data; never argue for another mode. Use only numbers given exactly. 1-2 sentences each."""
 _COORDINATOR_SYSTEM = """You are the Coordinator. A deterministic engine has ALREADY chosen the winner. Narrate \
-why in 2-3 sentences using only given numbers. Never pick or imply a different winner. Echo computed_winner."""
+why in 2-3 sentences using only given numbers. Never pick or imply a different winner, even if another mode scores \
+higher. Echo computed_winner."""
+_VERDICT_BASIS = {
+    "RECOMMEND": "the winner has the highest utility for the traveller's weights",
+    "SWITCH": "the traveller should switch to the winner because it clears both switch gates",
+    "STAY": "the traveller should stay with the winner because no alternative clears both switch gates",
+}
 
 
-def _fallback_negotiation(modes: dict, winner: str, weather: dict | None) -> Transcript:
+def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
+    winner, staying = verdict.recommended_mode, verdict.decision == "STAY"
+
     def value(agent: str, mode: str) -> str:
         return f"{getattr(modes[mode], guardrails.AGENT_METRIC[agent]):g} {_UNIT[agent]}"
+
+    def outcome() -> str:
+        if staying:
+            return f"we stay with {label(winner)}"
+        if verdict.decision == "SWITCH":
+            return f"the decision is to switch to {label(winner)}"
+        return "the utility formula selects it"
+
+    def concession(mode: str) -> str:
+        if staying:
+            return f"no alternative clears both switch gates, so we stay with {label(winner)}"
+        if mode == verdict.top_mode:
+            return f"it does not clear both switch gates, so {label(winner)} is chosen"
+        return f"{label(winner)} comes out ahead once time, cost, and carbon are weighed"
 
     first, second = [], []
     for agent in AGENT_ROLES:
@@ -158,23 +180,26 @@ def _fallback_negotiation(modes: dict, winner: str, weather: dict | None) -> Tra
                 opening = f"It is raining ({weather['temp_c']:g}°C), so I advocate for {label(mode)}."
             else:
                 opening = f"No rain right now ({weather['temp_c']:g}°C), so I back {label(mode)} as the quickest."
-            closing = (f"Holding position: {label(mode)} suits conditions and the utility formula selects it." if won
-                       else f"Conceding: {label(winner)} comes out ahead once time, cost, and carbon are weighed.")
+            closing = (f"Holding position: {label(mode)} suits conditions and {outcome()}." if won
+                       else f"Conceding: {concession(mode)}.")
         else:
             opening = f"{label(mode)} leads on {agent}: {value(agent, mode)}, the lowest among the modes considered."
             closing = (
-                f"Holding position: {label(mode)} still leads on {agent} at {value(agent, mode)}, "
-                "and the utility formula selects it." if won else
-                f"Conceding: {label(mode)} wins on {agent} alone, but {label(winner)} ({value(agent, winner)}) "
-                "comes out ahead once time, cost, and carbon are weighed together."
+                f"Holding position: {label(mode)} still leads on {agent} at {value(agent, mode)}, and {outcome()}."
+                if won else
+                f"Conceding: {label(mode)} wins on {agent} alone at {value(agent, mode)}, but {concession(mode)}."
             )
         first.append(AgentArgument(agent=agent, round=1, mode_advocated=mode, message=opening))
         second.append(AgentArgument(agent=agent, round=2, mode_advocated=mode, message=closing,
                                     stance="rebut" if won else "concede"))
-    summary = f"After two rounds, the utility formula selects {label(winner)} as the best balance of " \
-              "time, cost, and carbon for your weights."
+    basis = {
+        "RECOMMEND": f"the utility formula selects {label(winner)} as the best balance of time, cost, and carbon "
+                     "for your weights",
+        "SWITCH": f"the decision is to switch to {label(winner)}, which clears both switch gates",
+        "STAY": f"the decision is to stay with {label(winner)}, because no alternative clears both switch gates",
+    }[verdict.decision]
     return Transcript(round_1=first, round_2=second, coordinator=CoordinatorNarration(
-        winner=winner, summary=summary, provider="deterministic-fallback"))
+        winner=winner, summary=f"After two rounds, {basis}.", provider="deterministic-fallback"))
 
 
 async def _panel_round(number: int, modes: dict, weather: dict | None, facts: str) -> list[AgentArgument]:
@@ -189,7 +214,8 @@ async def _panel_round(number: int, modes: dict, weather: dict | None, facts: st
             for raw in args["arguments"]]
 
 
-async def _groq_negotiation(modes: dict, winner: str, weather: dict | None) -> Transcript:
+async def _groq_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
+    winner = verdict.recommended_mode
     table = {k: {f: getattr(m, f) for f in set(guardrails.AGENT_METRIC.values())} for k, m in modes.items()}
     positions = {a: guardrails.advocate_for(a, modes, weather) for a in AGENT_ROLES}
     facts = f"Modes: {table}\nWeather: {weather}\nFixed positions: {positions}"
@@ -199,21 +225,22 @@ async def _groq_negotiation(modes: dict, winner: str, weather: dict | None) -> T
     said += "\n" + "\n".join(f"- {a.agent} [{a.stance}]: {a.message}" for a in second)
     args = await call_tool(
         get_settings().groq_model_negotiation, _COORDINATOR_SYSTEM,
-        f"{facts}\ncomputed_winner: {winner}\nTranscript:\n{said}", "submit_summary",
+        f"{facts}\ncomputed_winner: {winner}\nBasis: {_VERDICT_BASIS[verdict.decision]}\nTranscript:\n{said}",
+        "submit_summary",
         _object(winner={"type": "string", "enum": list(modes)}, summary={"type": "string"}), 0.1,
     )
     return Transcript(round_1=first, round_2=second,
                       coordinator=CoordinatorNarration(**args, provider="groq"))
 
 
-async def negotiate(modes: dict, winner: str, weather: dict | None) -> Transcript:
+async def negotiate(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
     try:
-        transcript = await asyncio.wait_for(_groq_negotiation(modes, winner, weather), _PANEL_TIMEOUT_S)
-        guardrails.validate_transcript(transcript, modes, winner, weather)
+        transcript = await asyncio.wait_for(_groq_negotiation(modes, verdict, weather), _PANEL_TIMEOUT_S)
+        guardrails.validate_transcript(transcript, modes, verdict.recommended_mode, weather)
         return transcript
     except (LLMFailureError, TimeoutError, ValueError, TypeError, KeyError) as exc:
         logger.warning("negotiation falling back: %s", exc)
-        return _fallback_negotiation(modes, winner, weather)
+        return _fallback_negotiation(modes, verdict, weather)
 
 
 # --- traveller-to-traveller mediation ----------------------------------------------------------

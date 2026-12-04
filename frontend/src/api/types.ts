@@ -43,6 +43,12 @@ export const AdjustmentsSchema = z.object({
 });
 export type Adjustments = z.infer<typeof AdjustmentsSchema>;
 
+export const VerdictSchema = z.object({
+  scenario: z.enum(['baseline', 'surge']), decision: z.enum(['RECOMMEND', 'SWITCH', 'STAY']),
+  current_mode: str, recommended_mode: str, top_mode: str, reason: str,
+});
+export type Verdict = z.infer<typeof VerdictSchema>;
+
 export const BaselineSchema = z.object({
   trip_id: str,
   current_mode: str,
@@ -52,7 +58,7 @@ export const BaselineSchema = z.object({
   aqi: num.nullish(),
   utilities: z.record(str, UtilitySchema),
   excluded: z.record(str, str),
-  best_mode: str.nullable(),
+  verdict: VerdictSchema,
   preference: PreferenceSchema,
 });
 export type Baseline = z.infer<typeof BaselineSchema>;
@@ -65,10 +71,8 @@ export type SelectionResult = z.infer<typeof SelectionSchema>;
 
 export const SurgeSchema = z.object({
   trip_id: str,
-  after: z.object({ modes: z.array(ModeMetricsSchema) }),
-  switch_decision: z.object({
-    decision: z.enum(['SWITCH', 'STAY']), current_mode: str, recommended_mode: str.nullable(), reason: str,
-  }),
+  after: z.object({ modes: z.array(ModeMetricsSchema), utilities: z.record(str, UtilitySchema) }),
+  verdict: VerdictSchema,
   traffic_disclosure: str,
 });
 export type Surge = z.infer<typeof SurgeSchema>;
@@ -81,6 +85,7 @@ export const NegotiationSchema = z.object({
   round_1: z.array(ArgumentSchema),
   round_2: z.array(ArgumentSchema),
   coordinator: z.object({ winner: str, summary: str, provider: str }),
+  verdict: VerdictSchema,
 });
 export type Negotiation = z.infer<typeof NegotiationSchema>;
 

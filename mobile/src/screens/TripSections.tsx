@@ -32,19 +32,20 @@ export function Spoken({ narration }: { narration: NonNullable<VoiceTrip['narrat
 }
 
 interface ComparisonProps {
-  baseline: Baseline;
   modes: ModeMetrics[];
+  utilities: Baseline['utilities'];
+  recommended: TravelMode;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
 }
 
-export function Comparison({ baseline, modes, selected, onSelect }: ComparisonProps) {
+export function Comparison({ modes, utilities, recommended, selected, onSelect }: ComparisonProps) {
   return (
     <Section title="ROUTE COMPARISON" aside={fmt.km(modes.find((m) => m.mode === selected)?.distance_km)}>
       {MODE_IDS.map((id) => {
         const { label, Icon } = MODES[id];
         const metrics = modes.find((m) => m.mode === id);
-        const utility = baseline.utilities[id]?.utility;
+        const utility = utilities[id]?.utility;
         return (
           <TouchableOpacity
             key={id}
@@ -56,7 +57,7 @@ export function Comparison({ baseline, modes, selected, onSelect }: ComparisonPr
             <View style={{ flex: 1 }}>
               <Text style={text.strong}>
                 {label}
-                {baseline.best_mode === id && <Text style={text.accent}>  RECOMMENDED</Text>}
+                {recommended === id && <Text style={text.accent}>  RECOMMENDED</Text>}
               </Text>
               <Text style={text.muted}>
                 {metrics?.available ? METRICS.map((m) => m.format(metrics[m.key])).join(' • ') : 'Unavailable for this trip'}
@@ -113,17 +114,17 @@ export function Surge({ trip }: { trip: TripState }) {
 }
 
 export function Decision({ surge }: { surge: SurgeData }) {
-  const { decision, current_mode, recommended_mode, reason } = surge.switch_decision;
+  const { decision, current_mode, recommended_mode, reason } = surge.verdict;
   const current = surge.after.modes.find((m) => m.mode === current_mode);
-  const other = surge.after.modes.find((m) => m.mode === recommended_mode);
+  const other = recommended_mode === current_mode ? undefined : surge.after.modes.find((m) => m.mode === recommended_mode);
   return (
     <Section
-      title={decision === 'SWITCH' ? 'SWITCH ROUTE / MODE' : 'STAY ON ROUTE'}
+      title={{ SWITCH: 'SWITCH ROUTE / MODE', STAY: 'STAY ON ROUTE', RECOMMEND: 'NEW RECOMMENDATION' }[decision]}
       aside="Deterministic"
-      variant={decision === 'SWITCH' ? 'accent' : 'dark'}
+      variant={decision !== 'STAY' ? 'accent' : 'dark'}
     >
       <Text style={text.body}>{reason}</Text>
-      {current && other && (
+      {current?.available && other && (
         <View style={styles.box}>
           {[
             ['Metric', `Current (${MODES[current.mode].label})`, `Alt (${MODES[other.mode].label})`],
@@ -201,7 +202,9 @@ function Bubble({ argument }: { argument: AgentArgument }) {
 }
 
 export function Negotiate({ trip }: { trip: TripState }) {
-  const { negotiation } = trip.results;
+  const { surge, negotiation: latest } = trip.results;
+  // A debate about an earlier scenario would name an outdated winner.
+  const negotiation = latest?.verdict.scenario === (surge ? 'surge' : 'baseline') ? latest : undefined;
   if (!negotiation) {
     return (
       <Section title="AGENT NEGOTIATION">

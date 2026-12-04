@@ -56,7 +56,7 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`.
 The first five fields are required. With a token, the account id replaces `user_id`; without one, ids beginning `usr_`
 are refused.
 
-Response: `trip_id, current_mode, best_mode, modes[], raw_modes[], utilities{}, excluded{}, adjustments, weather, aqi,
+Response: `trip_id, current_mode, verdict, modes[], raw_modes[], utilities{}, excluded{}, adjustments, weather, aqi,
 preference, weights_used`. Each mode has `distance_km, duration_min, estimated_cost_inr, estimated_carbon_g, available,
 routing_source, routing_disclosure, route_geometry, stops, traffic_segments`.
 
@@ -65,10 +65,22 @@ routing_source, routing_disclosure, route_geometry, stops, traffic_segments`.
 | Endpoint | Request | Response |
 |---|---|---|
 | selection | `{selected_mode, cooperation_used?, origin_name?, destination_name?, duration_min?}` | `trip_id, selected_mode, recommended_mode, weights_changed, preference` |
-| condition-change | – | `trip_id, before, after, switch_decision, traffic_disclosure, surge_experiment_timings` |
-| negotiation | – | `trip_id, round_1[], round_2[], coordinator{winner, summary, provider}, computed_winner` |
+| condition-change | – | `trip_id, before, after, verdict, traffic_disclosure, surge_experiment_timings` |
+| negotiation | – | `trip_id, round_1[], round_2[], coordinator{winner, summary, provider}, verdict` |
 | explanation | `{objection_category?, objection_text?}` | `summary, reason, decision, limitations[], confidence_note, provider` |
 | cooperation | – | `candidates[]` (up to 3), `negotiation` |
+
+### Verdict
+
+Each scenario (`baseline`, then `surge` once applied) has one verdict. Negotiation, explanation, spoken narration and
+selection all use the one in force.
+
+`{scenario, decision, current_mode, recommended_mode, top_mode, reason, deltas, gate_check}`
+
+- `decision`: `RECOMMEND`, `SWITCH` or `STAY`. A surge on a trip whose current mode is unusable gives `RECOMMEND`.
+- `recommended_mode`: the answer. On `STAY` it equals `current_mode`.
+- `top_mode`: highest utility, which the switch gates may overrule.
+- `deltas`, `gate_check`: set on `SWITCH` only.
 
 Objection categories: `why_switch, why_stay, what_changed, is_traffic_real, are_emissions_exact, why_this_mode,
 unsupported_constraint`.

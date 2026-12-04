@@ -36,7 +36,7 @@ function useTrip(id: string | undefined, baseline: Baseline | undefined, wantsCa
   const explanation = useQuery({
     queryKey: ['explanation', id, Boolean(surged), objection ?? 'initial'],
     queryFn: () => api.explanation(id!, objection),
-    enabled: Boolean(baseline?.best_mode),
+    enabled: Boolean(baseline),
     ...once,
   });
   const usable = baseline?.modes.filter((m) => m.available).length ?? 0;
@@ -86,8 +86,9 @@ export function TripPage() {
   const { surge, surged, selection } = trip;
 
   const modes = surged?.after.modes ?? baseline?.modes ?? [];
-  const decision = surged?.switch_decision;
-  const highlighted = (decision?.recommended_mode ?? selected) as string;
+  // The verdict in force: the surge's once applied, otherwise the baseline's.
+  const verdict = surged?.verdict ?? baseline?.verdict;
+  const highlighted = surged && surged.verdict.decision !== 'STAY' ? surged.verdict.recommended_mode : selected;
   const busy = plan.isPending || surge.isPending;
 
   function pickMode(mode: TravelMode) {
@@ -123,7 +124,10 @@ export function TripPage() {
           </section>
           {baseline && (
             <>
-              <Comparison baseline={baseline} modes={modes} selected={selected} onSelect={pickMode} disabled={busy} />
+              <Comparison
+                baseline={baseline} modes={modes} utilities={surged?.after.utilities ?? baseline.utilities}
+                recommended={verdict!.recommended_mode} selected={selected} onSelect={pickMode} disabled={busy}
+              />
               <button
                 type="button"
                 disabled={busy || Boolean(surged)}
@@ -153,9 +157,7 @@ export function TripPage() {
                   })
                 }
               />
-              {baseline.best_mode && (
-                <Explanation query={trip.explanation} surged={Boolean(surged)} objection={objection} onObject={setObjection} />
-              )}
+              <Explanation query={trip.explanation} surged={Boolean(surged)} objection={objection} onObject={setObjection} />
             </>
           )}
         </aside>

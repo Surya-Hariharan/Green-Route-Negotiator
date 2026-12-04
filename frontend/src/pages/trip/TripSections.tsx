@@ -10,12 +10,14 @@ import { cn, fmt, MODE_IDS, modeInfo, MODES } from '@/lib/modes';
 interface ComparisonProps {
   baseline: Baseline;
   modes: ModeMetrics[];
+  utilities: Baseline['utilities'];
+  recommended: string;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
   disabled: boolean;
 }
 
-export function Comparison({ baseline, modes, selected, onSelect, disabled }: ComparisonProps) {
+export function Comparison({ baseline, modes, utilities, recommended, selected, onSelect, disabled }: ComparisonProps) {
   const { weather } = baseline;
   return (
     <Section
@@ -26,7 +28,7 @@ export function Comparison({ baseline, modes, selected, onSelect, disabled }: Co
         {MODE_IDS.map((id) => {
           const { label, Icon } = MODES[id];
           const m = modes.find((x) => x.mode === id);
-          const utility = baseline.utilities[id];
+          const utility = utilities[id];
           return (
             <button
               key={id}
@@ -40,7 +42,7 @@ export function Comparison({ baseline, modes, selected, onSelect, disabled }: Co
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
                   {label}
-                  {baseline.best_mode === id && <span className="rounded-full bg-[#8EE074] px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-[#1A2F16]">Recommended</span>}
+                  {recommended === id && <span className="rounded-full bg-[#8EE074] px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-[#1A2F16]">Recommended</span>}
                 </span>
                 <span className="flex gap-2.5 text-[10px] text-white/60">
                   {m?.available ? (
@@ -63,20 +65,20 @@ export function Comparison({ baseline, modes, selected, onSelect, disabled }: Co
 }
 
 export function SurgeResult({ surge }: { surge: Surge }) {
-  const { decision, current_mode, recommended_mode, reason } = surge.switch_decision;
-  const find = (id: string | null) => surge.after.modes.find((m) => m.mode === id);
+  const { decision, current_mode, recommended_mode, reason } = surge.verdict;
+  const find = (id: string) => surge.after.modes.find((m) => m.mode === id);
   const current = find(current_mode);
-  const other = find(recommended_mode);
+  const other = recommended_mode === current_mode ? undefined : find(recommended_mode);
   const rows = [['Time', 'duration_min', fmt.minutes], ['Cost', 'estimated_cost_inr', fmt.cost], ['CO₂', 'estimated_carbon_g', fmt.carbon]] as const;
   return (
     <Section title="Surge Decision">
-      <div className={cn('flex flex-col gap-2 rounded-xl border p-3.5', decision === 'SWITCH' ? 'border-[#8EE074]/50 bg-[#4D7C3E]/20' : 'border-white/20 bg-white/10')}>
+      <div className={cn('flex flex-col gap-2 rounded-xl border p-3.5', decision !== 'STAY' ? 'border-[#8EE074]/50 bg-[#4D7C3E]/20' : 'border-white/20 bg-white/10')}>
         <span className="flex items-center gap-2 text-sm font-extrabold uppercase text-white">
           <CheckCircle2 className="h-4 w-4 text-[#8EE074]" />
-          {decision === 'SWITCH' ? 'Switch Route / Mode' : 'Stay on Route'}
+          {{ SWITCH: 'Switch Route / Mode', STAY: 'Stay on Route', RECOMMEND: 'New Recommendation' }[decision]}
         </span>
         <p className="text-xs leading-relaxed text-white/85">{reason}</p>
-        {current && other && (
+        {current?.available && other && (
           <table className="w-full border-t border-white/10 text-left text-xs">
             <thead>
               <tr className="text-[10px] uppercase text-white/50">

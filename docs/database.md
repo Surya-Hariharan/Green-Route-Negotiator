@@ -52,6 +52,8 @@ There is **no migration tool**. At startup, missing tables are created; existing
   such change in production.
 - Changing the `Trip` model can make stored trips unreadable; give new fields defaults.
 - Databases created before 3.0.0 are not supported for trips; start with a new file.
+- Trips stored before verdicts were introduced cannot be read. Empty the `trips` table; accounts, preferences and history
+  are unaffected.
 
 ## Backup
 

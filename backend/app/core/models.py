@@ -1,5 +1,7 @@
 """Core data types. They double as API response models."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 TRACKED_MODES = ("car", "two_wheeler", "cycling", "bus", "metro")
@@ -64,13 +66,26 @@ class GateCheck(DecisionDelta):
     absolute_gate_passed: bool
 
 
-class Decision(BaseModel):
-    decision: str  # SWITCH | STAY
+class Verdict(BaseModel):
+    """The one answer for a scenario. Only core.coordinator creates it; everything else reads it."""
+
+    scenario: Literal["baseline", "surge"]
+    decision: Literal["RECOMMEND", "SWITCH", "STAY"]
     current_mode: str
-    recommended_mode: str | None = None
+    recommended_mode: str  # always a scored mode; on STAY it is the current one
+    top_mode: str  # highest utility, which the switch gates may overrule
+    reason: str
     deltas: DecisionDelta | None = None
     gate_check: GateCheck | None = None
-    reason: str
+
+
+class Evaluation(BaseModel):
+    """A scenario's figures together with the verdict reached on them."""
+
+    verdict: Verdict
+    metrics: dict[str, ModeMetrics]
+    utilities: dict[str, UtilityScore]
+    excluded: dict[str, str] = Field(default_factory=dict)
 
 
 class UserPreference(BaseModel):
@@ -90,17 +105,17 @@ class Trip(BaseModel):
     origin: Point
     destination: Point
     current_mode: str
-    best_mode: str | None
     weights_used: dict[str, float]
     raw_metrics: dict[str, ModeMetrics]
-    baseline_metrics: dict[str, ModeMetrics]
-    baseline_utilities: dict[str, UtilityScore]
+    baseline: Evaluation
+    surge: Evaluation | None = None
     adjustments: dict = Field(default_factory=dict)
     aqi: float | None = None
     weather: dict | None = None
     carpool_discount: bool = False
-    surged: bool = False
-    post_change_metrics: dict[str, ModeMetrics] | None = None
-    post_change_utilities: dict[str, UtilityScore] | None = None
-    decision: Decision | None = None
     selected_mode: str | None = None
+
+    @property
+    def evaluation(self) -> Evaluation:
+        """The scenario in force: the surge once applied, otherwise the baseline."""
+        return self.surge or self.baseline

@@ -6,8 +6,8 @@ import uuid
 
 from app import db, schemas
 from app.core.adjust import apply_agent_adjustments, apply_carpool_discount, enrich
+from app.core.coordinator import judge_baseline, judge_change
 from app.core.models import PRESETS, TRACKED_MODES, Trip
-from app.core.utility import best_of, compute_utility_scores, evaluate_switch
 from app.errors import DecisionFailureError, ValidationError
 from app.services import cooperation, llm, routing
 from app.services.external import current_weather
@@ -60,24 +60,23 @@ async def evaluate_baseline(body: schemas.BaselineRequest, user_id: str) -> sche
     carpool = body.willing_to_carpool and adjusted["car"].usable and cooperation.has_match(origin, destination)
     if carpool:
         adjusted = apply_carpool_discount(adjusted)
-    scores, excluded = compute_utility_scores(list(adjusted.values()), weights)
-    best = best_of(scores)
+    evaluation = judge_baseline(adjusted, weights, body.current_mode)
     trip = Trip(
         trip_id=str(uuid.uuid4()), user_id=user_id, origin=origin, destination=destination,
-        current_mode=body.current_mode or best or TRACKED_MODES[0], best_mode=best, weights_used=weights,
-        raw_metrics=raw, baseline_metrics=adjusted, baseline_utilities=scores, adjustments=audit,
-        aqi=body.aqi, weather=weather, carpool_discount=bool(carpool),
+        current_mode=evaluation.verdict.current_mode, weights_used=weights, raw_metrics=raw, baseline=evaluation,
+        adjustments=audit, aqi=body.aqi, weather=weather, carpool_discount=bool(carpool),
     )
     db.save_trip(trip)
     return schemas.BaselineResponse(
         trip_id=trip.trip_id, current_mode=trip.current_mode, modes=list(adjusted.values()),
-        raw_modes=list(raw.values()), adjustments=audit, weather=weather, aqi=body.aqi, utilities=scores,
-        excluded=excluded, best_mode=best, preference=preference, weights_used=weights,
+        raw_modes=list(raw.values()), adjustments=audit, weather=weather, aqi=body.aqi,
+        utilities=evaluation.utilities, excluded=evaluation.excluded, verdict=evaluation.verdict,
+        preference=preference, weights_used=weights,
     )
 
 
 def change_conditions(trip: Trip) -> schemas.ConditionChangeResponse:
-    """Simulate a traffic surge on the stored car route and re-run the SWITCH/STAY gate."""
+    """Simulate a traffic surge on the stored car route and have the Coordinator judge it."""
     raw = dict(trip.raw_metrics)
     car = raw.get("car")
     if car is None or not car.usable:
@@ -90,18 +89,15 @@ def change_conditions(trip: Trip) -> schemas.ConditionChangeResponse:
     adjusted, audit = apply_agent_adjustments(raw, aqi=trip.aqi, weather=trip.weather)
     if trip.carpool_discount:
         adjusted = apply_carpool_discount(adjusted)
-    scores, excluded = compute_utility_scores(list(adjusted.values()), trip.weights_used)
-    decision = evaluate_switch(trip.current_mode, {k: m for k, m in adjusted.items() if m.available}, scores)
-    trip = trip.model_copy(update={
-        "surged": True, "post_change_metrics": adjusted, "post_change_utilities": scores,
-        "decision": decision, "adjustments": audit,
-    })
+    evaluation = judge_change(adjusted, trip.weights_used, trip.current_mode)
+    trip = trip.model_copy(update={"surge": evaluation, "adjustments": audit})
     db.save_trip(trip)
     return schemas.ConditionChangeResponse(
         trip_id=trip.trip_id,
-        before=schemas.StateSnapshot(modes=list(trip.baseline_metrics.values()), utilities=trip.baseline_utilities),
-        after=schemas.StateSnapshot(modes=list(adjusted.values()), utilities=scores, excluded=excluded),
-        switch_decision=decision, traffic_disclosure=llm.TRAFFIC_DISCLOSURE,
+        before=schemas.StateSnapshot(modes=list(trip.baseline.metrics.values()), utilities=trip.baseline.utilities),
+        after=schemas.StateSnapshot(
+            modes=list(adjusted.values()), utilities=evaluation.utilities, excluded=evaluation.excluded),
+        verdict=evaluation.verdict, traffic_disclosure=llm.TRAFFIC_DISCLOSURE,
         surge_experiment_timings={"api_call_seconds": 0.0, "surge_multiplier": SURGE_MULTIPLIER, "simulated": True},
     )
 
@@ -111,16 +107,11 @@ def record_selection(trip: Trip, body: schemas.SelectionRequest) -> schemas.Sele
     selected = body.selected_mode
     if selected not in TRACKED_MODES:
         raise ValidationError(f"selected_mode must be one of {TRACKED_MODES}, got {selected!r}")
-    if trip.decision:
-        recommended = trip.decision.recommended_mode or trip.decision.current_mode
-    else:
-        recommended = trip.best_mode or trip.current_mode
-    scores = trip.post_change_utilities or trip.baseline_utilities
-    for mode in (selected, recommended):
-        if mode not in scores:
-            raise ValidationError(f"mode {mode!r} has no usable utility score on this trip to learn from")
+    recommended, scores = trip.evaluation.verdict.recommended_mode, trip.evaluation.utilities
+    if selected not in scores:
+        raise ValidationError(f"mode {selected!r} has no usable utility score on this trip to learn from")
 
-    chosen, car = trip.baseline_metrics.get(selected), trip.baseline_metrics.get("car")
+    chosen, car = trip.baseline.metrics.get(selected), trip.baseline.metrics.get("car")
     if chosen and car:
         shared = body.cooperation_used
         db.record_journey(
@@ -152,29 +143,25 @@ def record_selection(trip: Trip, body: schemas.SelectionRequest) -> schemas.Sele
 
 
 def explanation_facts(trip: Trip) -> dict:
+    verdict, scores = trip.evaluation.verdict, trip.evaluation.utilities
     facts = {
-        "current_mode": trip.current_mode, "utility_advantage": None, "time_saved_min": None,
-        "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surged, "limitations": [],
+        "decision": verdict.decision, "current_mode": verdict.current_mode,
+        "recommended_mode": verdict.recommended_mode, "utility_advantage": None, "time_saved_min": None,
+        "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surge is not None, "limitations": [],
     }
-    if decision := trip.decision:
-        facts.update(decision=decision.decision, recommended_mode=decision.recommended_mode)
-        if decision.gate_check:
-            facts.update(utility_advantage=decision.gate_check.utility_gap, **decision.deltas.model_dump())
-        return facts
-    scores, best = trip.baseline_utilities, trip.best_mode
-    if best not in scores:
-        raise DecisionFailureError(f"trip {trip.trip_id!r} has no usable recommendation to explain yet")
-    if others := [s.utility for mode, s in scores.items() if mode != best]:
-        facts["utility_advantage"] = round(scores[best].utility - max(others), 6)
-    return {**facts, "decision": "RECOMMEND", "recommended_mode": best}
+    if verdict.gate_check:
+        facts.update(utility_advantage=verdict.gate_check.utility_gap, **verdict.deltas.model_dump())
+    elif verdict.decision == "RECOMMEND":
+        winner = verdict.recommended_mode
+        if others := [s.utility for mode, s in scores.items() if mode != winner]:
+            facts["utility_advantage"] = round(scores[winner].utility - max(others), 6)
+    return facts
 
 
 async def run_negotiation(trip: Trip) -> schemas.NegotiationResponse:
-    metrics = trip.post_change_metrics or trip.baseline_metrics
-    scores = trip.post_change_utilities or trip.baseline_utilities
-    modes = {k: m for k, m in metrics.items() if m.available and k in scores}
+    evaluation = trip.evaluation
+    modes = {k: m for k, m in evaluation.metrics.items() if m.available and k in evaluation.utilities}
     if len(modes) < 2:
         raise DecisionFailureError("fewer than 2 usable modes -- nothing to negotiate over")
-    winner = max(modes, key=lambda k: scores[k].utility)
-    transcript = await llm.negotiate(modes, winner, trip.weather)
-    return schemas.NegotiationResponse(**transcript.model_dump(), trip_id=trip.trip_id, computed_winner=winner)
+    transcript = await llm.negotiate(modes, evaluation.verdict, trip.weather)
+    return schemas.NegotiationResponse(**transcript.model_dump(), trip_id=trip.trip_id, verdict=evaluation.verdict)

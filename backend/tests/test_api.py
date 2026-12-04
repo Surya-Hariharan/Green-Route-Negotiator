@@ -2,6 +2,9 @@
 
 import uuid
 
+import pytest
+
+from app.core.models import TRACKED_MODES
 from tests.conftest import CHENNAI, COIMBATORE
 
 
@@ -20,19 +23,20 @@ def signup(client, name="A"):
 def test_full_trip_flow(client, world):
     world.raining = True
     data = baseline(client, aqi=180).json()
-    assert {"trip_id", "modes", "raw_modes", "adjustments", "utilities", "excluded", "best_mode",
+    assert {"trip_id", "modes", "raw_modes", "adjustments", "utilities", "excluded", "verdict",
             "preference", "weights_used", "current_mode"} <= data.keys()
     assert data["weather"]["is_raining"]
     assert any(p["agent"] == "weather" for p in data["adjustments"]["proposals"])
     trip = f"/api/v1/trips/{data['trip_id']}"
 
     talk = client.post(f"{trip}/negotiation").json()
-    assert talk["coordinator"]["winner"] == talk["computed_winner"] == data["best_mode"]
+    best = data["verdict"]["recommended_mode"]
+    assert talk["coordinator"]["winner"] == talk["verdict"]["recommended_mode"] == best
     assert len(talk["round_1"]) == len(talk["round_2"]) == 4
     assert client.post(f"{trip}/explanation", json={}).json()["decision"] == "RECOMMEND"
     assert "candidates" in client.post(f"{trip}/cooperation?departure_hour=8.5").json()
 
-    other = next(m for m in data["utilities"] if m != data["best_mode"])
+    other = next(m for m in data["utilities"] if m != best)
     first = client.post(f"{trip}/selection", json={"selected_mode": other}).json()
     again = client.post(f"{trip}/selection", json={"selected_mode": other}).json()
     assert first["weights_changed"] and not again["weights_changed"]
@@ -41,7 +45,7 @@ def test_full_trip_flow(client, world):
     surge = client.post(f"{trip}/condition-change").json()
     cycling = {m["mode"]: m for m in surge["after"]["modes"]}["cycling"]
     assert cycling["duration_min"] == next(m for m in data["modes"] if m["mode"] == "cycling")["duration_min"]
-    assert surge["switch_decision"]["decision"] in ("SWITCH", "STAY")
+    assert surge["verdict"]["decision"] in ("SWITCH", "STAY")
     answer = client.post(f"{trip}/explanation", json={"objection_category": "is_traffic_real"}).json()
     assert "simulated" in answer["summary"]
 
@@ -67,7 +71,7 @@ def test_account_trips_follow_the_token(client):
     trip = baseline(client, headers=headers).json()  # token wins over the claimed anonymous id
     assert trip["preference"]["user_id"] == user_id
     url = f"/api/v1/trips/{trip['trip_id']}/selection"
-    choice = {"selected_mode": trip["best_mode"]}
+    choice = {"selected_mode": trip["verdict"]["recommended_mode"]}
     assert client.post(url, json=choice).status_code == 403
     assert client.post(url, json=choice, headers=signup(client, "B")[1]).status_code == 403
     assert client.post(url, json=choice, headers=headers).status_code == 200
@@ -107,3 +111,41 @@ def test_voice_flow_without_providers(client):
     assert client.get("/api/v1/voice/speech/unknown").status_code == 404
     assert client.get("/api/v1/speech/status").json()["enabled"] is False
     assert client.post("/api/v1/speech/narrate", json={"text": "hi"}).status_code == 503
+
+
+SPOKEN = {"car": "a car", "two_wheeler": "a two-wheeler", "cycling": "your bicycle", "bus": "the bus",
+          "metro": "the metro"}
+
+
+def assert_one_winner(client, trip_id, verdict):
+    """Negotiation, explanation, voice and selection must all repeat the stored verdict."""
+    trip, winner = f"/api/v1/trips/{trip_id}", verdict["recommended_mode"]
+    talk = client.post(f"{trip}/negotiation").json()
+    assert talk["verdict"] == verdict and talk["coordinator"]["winner"] == winner
+    assert client.post(f"{trip}/explanation", json={}).json()["decision"] == verdict["decision"]
+    script = client.post("/api/v1/voice/narrate", json={"trip_id": trip_id}).json()["script"]
+    verb = {"RECOMMEND": "taking", "SWITCH": "switching to", "STAY": "sticking with"}[verdict["decision"]]
+    assert f"I recommend {verb} {SPOKEN[winner]}." in script
+    picked = client.post(f"{trip}/selection", json={"selected_mode": winner}).json()
+    assert picked["recommended_mode"] == winner and picked["weights_changed"] is False
+
+
+@pytest.mark.parametrize("current", TRACKED_MODES)
+@pytest.mark.parametrize("raining", [False, True])
+@pytest.mark.parametrize("places", [CHENNAI, COIMBATORE], ids=["chennai", "coimbatore"])
+def test_every_endpoint_names_the_same_winner(client, world, places, raining, current):
+    world.raining = raining
+    data = baseline(client, places, current_mode=current).json()
+    assert data["verdict"]["scenario"] == "baseline"
+    assert_one_winner(client, data["trip_id"], data["verdict"])
+    surge = client.post(f"/api/v1/trips/{data['trip_id']}/condition-change").json()
+    assert surge["verdict"]["scenario"] == "surge"
+    assert_one_winner(client, data["trip_id"], surge["verdict"])
+
+
+def test_unusable_current_mode_gets_a_recommendation_instead_of_a_dead_end(client):
+    data = baseline(client, COIMBATORE, current_mode="metro").json()
+    trip = f"/api/v1/trips/{data['trip_id']}"
+    verdict = client.post(f"{trip}/condition-change").json()["verdict"]
+    assert verdict["decision"] == "RECOMMEND" and verdict["recommended_mode"] != "metro"
+    assert client.post(f"{trip}/selection", json={"selected_mode": "cycling"}).status_code == 200

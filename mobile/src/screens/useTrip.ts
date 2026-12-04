@@ -29,7 +29,7 @@ interface State {
 
 const fresh = (trip?: TripParams, selected?: TravelMode): State => ({
   trip,
-  selected: selected ?? trip?.baseline.best_mode ?? 'car',
+  selected: selected ?? trip?.baseline.verdict.recommended_mode ?? 'car',
   results: {},
   busy: {},
   error: null,
@@ -94,7 +94,7 @@ export function useTrip(incoming: TripParams | undefined) {
 
   const explain = (objection?: Objection) => run('explanation', (id) => api.explanation(id, objection));
   useEffect(() => {
-    if (tripId && state.trip?.baseline.best_mode) void explain();
+    if (tripId) void explain();
   }, [tripId]);
 
   return {

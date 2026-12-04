@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.core.models import OBJECTION_CATEGORIES, Decision, ModeMetrics, UserPreference, UtilityScore
+from app.core.models import OBJECTION_CATEGORIES, ModeMetrics, UserPreference, UtilityScore, Verdict
 
 
 class BaselineRequest(BaseModel):
@@ -30,7 +30,7 @@ class BaselineResponse(BaseModel):
     aqi: float | None
     utilities: dict[str, UtilityScore]
     excluded: dict[str, str]
-    best_mode: str | None
+    verdict: Verdict
     preference: UserPreference
     weights_used: dict[str, float]
 
@@ -61,7 +61,7 @@ class ConditionChangeResponse(BaseModel):
     trip_id: str
     before: StateSnapshot
     after: StateSnapshot
-    switch_decision: Decision
+    verdict: Verdict
     traffic_disclosure: str
     surge_experiment_timings: dict
 
@@ -88,7 +88,7 @@ class Transcript(BaseModel):
 
 class NegotiationResponse(Transcript):
     trip_id: str
-    computed_winner: str
+    verdict: Verdict
 
 
 class ExplanationRequest(BaseModel):

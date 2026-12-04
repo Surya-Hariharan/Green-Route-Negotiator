@@ -49,12 +49,20 @@ export interface BaselineRequest {
   stated_priority?: Priority;
   custom_weights?: Weights;
 }
+export interface Verdict {
+  scenario: 'baseline' | 'surge';
+  decision: 'RECOMMEND' | 'SWITCH' | 'STAY';
+  current_mode: TravelMode;
+  recommended_mode: TravelMode;
+  top_mode: TravelMode;
+  reason: string;
+}
 export interface Baseline {
   trip_id: string;
   current_mode: TravelMode;
   modes: ModeMetrics[];
   utilities: Partial<Record<TravelMode, { utility: number }>>;
-  best_mode: TravelMode | null;
+  verdict: Verdict;
 }
 
 export interface Selection {
@@ -64,13 +72,8 @@ export interface Selection {
 
 export interface Surge {
   before: { modes: ModeMetrics[] };
-  after: { modes: ModeMetrics[] };
-  switch_decision: {
-    decision: 'SWITCH' | 'STAY';
-    current_mode: TravelMode;
-    recommended_mode: TravelMode | null;
-    reason: string;
-  };
+  after: { modes: ModeMetrics[]; utilities: Baseline['utilities'] };
+  verdict: Verdict;
   traffic_disclosure: string;
 }
 
@@ -84,6 +87,7 @@ export interface Negotiation {
   round_1: AgentArgument[];
   round_2: AgentArgument[];
   coordinator: { winner: TravelMode; summary: string; provider: string };
+  verdict: Verdict;
 }
 
 export interface Explanation {
