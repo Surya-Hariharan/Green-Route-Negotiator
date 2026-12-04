@@ -1,5 +1,5 @@
 /** The blocks of the trip panel. */
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, ThumbsUp } from 'lucide-react';
 import { OBJECTIONS, type Baseline, type Cooperation as Coop, type ModeMetrics, type Objection, type Preference, type SelectionResult, type Surge, type TravelMode } from '@/api/types';

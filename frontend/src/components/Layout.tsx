@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ArrowRight, Menu, User, X } from 'lucide-react';
 import { cn } from '@/lib/modes';
 

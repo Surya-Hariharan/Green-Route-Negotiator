@@ -1,6 +1,6 @@
 /** Every figure here comes from recorded journeys; with none, it says so. */
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, Award, Car, History, IndianRupee, Leaf, PieChart, Target, TreeDeciduous, TrendingDown, type LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';

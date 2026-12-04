@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { ArrowRight, Bot, BrainCircuit, Cpu, Database, Route, ShieldCheck, Sparkles, Volume2, type LucideIcon } from 'lucide-react';
 import { AGENTS } from '@/lib/modes';
 

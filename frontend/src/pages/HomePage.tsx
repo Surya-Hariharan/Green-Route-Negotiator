@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowRight, Car, Clock, Fuel, Leaf, MessageSquareText, Scale } from 'lucide-react';
 import { api } from '@/api/client';
