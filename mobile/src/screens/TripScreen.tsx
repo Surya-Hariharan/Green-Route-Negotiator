@@ -70,6 +70,7 @@ export function TripScreen() {
         modes={modes}
         scores={surge?.after.scores ?? baseline.scores}
         recommended={verdict.recommended_mode}
+        blocked={verdict.blocked}
         selected={trip.selected}
         onSelect={trip.select}
       />

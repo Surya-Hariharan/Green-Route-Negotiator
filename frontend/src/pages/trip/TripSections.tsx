@@ -12,12 +12,13 @@ interface ComparisonProps {
   modes: ModeMetrics[];
   scores: Baseline['scores'];
   recommended: string;
+  blocked: Record<string, string>;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
   disabled: boolean;
 }
 
-export function Comparison({ baseline, modes, scores, recommended, selected, onSelect, disabled }: ComparisonProps) {
+export function Comparison({ baseline, modes, scores, recommended, blocked, selected, onSelect, disabled }: ComparisonProps) {
   const { weather } = baseline;
   return (
     <Section
@@ -43,6 +44,7 @@ export function Comparison({ baseline, modes, scores, recommended, selected, onS
                 <span className="flex items-center gap-1.5 text-[11px] font-bold text-white">
                   {label}
                   {recommended === id && <span className="rounded-full bg-[#8EE074] px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-[#1A2F16]">Recommended</span>}
+                  {blocked[id] && <span className="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-amber-300">Ruled out: {blocked[id]}</span>}
                 </span>
                 <span className="flex gap-2.5 text-[10px] text-white/60">
                   {m?.available ? (

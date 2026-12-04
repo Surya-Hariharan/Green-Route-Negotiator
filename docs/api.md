@@ -56,11 +56,12 @@ Modes: `car`, `two_wheeler`, `cycling`, `bus`, `metro`.
 The first five fields are required. With a token, the account id replaces `user_id`; without one, ids beginning `usr_`
 are refused.
 
-Response: `trip_id, current_mode, verdict, modes[], raw_modes[], scores{}, excluded{}, adjustments, weather, aqi,
+Response: `trip_id, current_mode, verdict, modes[], raw_modes[], scores{}, assessments[], excluded{}, adjustments, weather, aqi,
 preference, weights_used`. Each mode has `distance_km, duration_min, estimated_cost_inr, estimated_carbon_g, available,
 routing_source, routing_disclosure, route_geometry, stops, traffic_segments, legs[]`. `duration_min` is door to door;
 each leg is `{kind: walk|wait|ride|park, minutes, distance_km}`. Each score is
-`{mode, time_units, cost_units, carbon_units, penalty}`; lower `penalty` is better.
+`{mode, time_units, cost_units, carbon_units, exposure_units, penalty}`; lower `penalty` is better. Each assessment
+is `{agent, advocates, values{}, blocks{}}`, with agents `speed, cost, carbon, conditions`.
 
 ### Other trip bodies
 
@@ -77,12 +78,13 @@ each leg is `{kind: walk|wait|ride|park, minutes, distance_km}`. Each score is
 Each scenario (`baseline`, then `surge` once applied) has one verdict. Negotiation, explanation, spoken narration and
 selection all use the one in force.
 
-`{scenario, decision, current_mode, recommended_mode, top_mode, reason, deltas, gate_check}`
+`{scenario, decision, current_mode, recommended_mode, top_mode, reason, blocked{}, deltas, gate_check}`
 
 - `decision`: `RECOMMEND`, `SWITCH` or `STAY`. A surge on a trip whose current mode is unusable gives `RECOMMEND`.
 - `recommended_mode`: the answer. On `STAY` it equals `current_mode`.
 - `top_mode`: best score, which the switch gates may overrule.
 - `deltas`, `gate_check`: set on `SWITCH` only.
+- `blocked`: modes ruled out by conditions, with the cause. They are never recommended.
 
 Objection categories: `why_switch, why_stay, what_changed, is_traffic_real, are_emissions_exact, why_this_mode,
 unsupported_constraint`.

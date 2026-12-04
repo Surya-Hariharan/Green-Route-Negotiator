@@ -5,12 +5,12 @@ import { AGENTS } from '@/lib/modes';
 
 const ROLES = [
   ...[
-    [AGENTS.speed, 'Argues for the shortest door-to-door time'],
-    [AGENTS.cost, 'Adds parking, toll and upkeep share'],
-    [AGENTS.carbon, 'Adds air-pollution exposure when AQI is known'],
-    [AGENTS.weather, 'Adds rain delay to open modes'],
+    [AGENTS.speed, 'Judges door-to-door time'],
+    [AGENTS.cost, 'Judges money spent, including upkeep'],
+    [AGENTS.carbon, 'Judges emissions'],
+    [AGENTS.conditions, 'Weighs rain and air; can rule options out'],
   ].map(([agent, role]) => ({ ...(agent as typeof AGENTS.speed), role: role as string })),
-  { label: 'Coordinator', Icon: Bot, color: 'text-purple-300 bg-purple-400/15 border-purple-400/30', role: 'Narrates the computed winner' },
+  { label: 'Coordinator', Icon: Bot, color: 'text-purple-300 bg-purple-400/15 border-purple-400/30', role: 'Combines the findings and decides' },
 ];
 const STACK = [
   { name: 'Google Maps routing', Icon: Route },
@@ -41,7 +41,7 @@ export function HowItWorksPage() {
       </header>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <Card title="Specialist Agent Negotiation" Icon={BrainCircuit} wide delay={0}>
-          <p className={text}>Four specialists adjust the raw route figures, then argue their case in two rounds. A coordinator sums up.</p>
+          <p className={text}>Four rule-based specialists assess every option and a coordinator decides. The two-round debate presents their findings.</p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {ROLES.map(({ label, Icon, color, role }) => (
               <div key={label} className={`flex flex-col items-center gap-2 rounded-2xl border p-3 text-center ${color}`}>
@@ -59,7 +59,7 @@ export function HowItWorksPage() {
         <Card title="Math Before AI" Icon={ShieldCheck} wide delay={0.15}>
           <p className={text}>The winner is computed, never chosen by a language model. Narration that names another winner or an unsupported number is discarded for a template.</p>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4 font-mono text-sm">
-            <p className="overflow-x-auto whitespace-nowrap font-bold text-emerald-400">score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200), lower is better</p>
+            <p className="overflow-x-auto whitespace-nowrap font-bold text-emerald-400">score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200) + air exposure, lower is better</p>
             <p className="mt-3 border-t border-white/10 pt-3 text-xs text-white/60">Times are door to door. Switching needs a score at least 0.15 better and 5 min, ₹15 or 100 g CO₂ saved.</p>
           </div>
         </Card>

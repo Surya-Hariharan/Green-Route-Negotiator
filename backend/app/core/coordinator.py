@@ -1,6 +1,8 @@
 """The Coordinator: the only code that decides which mode wins a scenario."""
 
-from app.core.models import DecisionDelta, Evaluation, GateCheck, ModeMetrics, Score, Verdict
+from app.core import agents
+from app.core.agents.conditions import exposure_units
+from app.core.models import Conditions, DecisionDelta, Evaluation, GateCheck, ModeMetrics, Score, Verdict
 from app.core.scoring import best_of, score_modes
 from app.errors import DecisionFailureError
 
@@ -11,46 +13,60 @@ CARBON_SAVED_GATE_G = 100.0
 TIE_EPSILON = 0.01
 
 
-def _score(metrics: dict[str, ModeMetrics], weights: dict[str, float]):
-    scores, excluded = score_modes(list(metrics.values()), weights)
-    if not scores:
-        raise DecisionFailureError("no mode has usable figures to decide between")
-    return scores, excluded
+def _assess(metrics: dict[str, ModeMetrics], weights: dict[str, float], context: Conditions):
+    """Score every usable mode and collect the specialists' assessments."""
+    exposure = {k: exposure_units(m, context) for k, m in metrics.items() if m.usable}
+    scores, excluded = score_modes(list(metrics.values()), weights, exposure)
+    scored = {k: metrics[k] for k in scores}
+    blocked = agents.blocks(scored, context)
+    if not set(scores) - set(blocked):
+        raise DecisionFailureError("no mode is both usable and allowed under current conditions")
+    return scores, excluded, blocked, agents.assess(scored, context)
 
 
-def _recommend(scenario: str, current_mode: str, top: str, reason: str) -> Verdict:
+def _recommend(scenario: str, current_mode: str, top: str, reason: str, blocked: dict[str, str]) -> Verdict:
     return Verdict(scenario=scenario, decision="RECOMMEND", current_mode=current_mode, recommended_mode=top,
-                   top_mode=top, reason=reason)
+                   top_mode=top, reason=reason, blocked=blocked)
 
 
 def judge_baseline(
-    metrics: dict[str, ModeMetrics], weights: dict[str, float], current_mode: str | None
+    metrics: dict[str, ModeMetrics], weights: dict[str, float], current_mode: str | None,
+    context: Conditions | None = None,
 ) -> Evaluation:
-    """A first look at a trip recommends the lowest penalty."""
-    scores, excluded = _score(metrics, weights)
-    top = best_of(scores)
-    verdict = _recommend("baseline", current_mode or top, top, f"{top} has the best score for your weights")
-    return Evaluation(verdict=verdict, metrics=metrics, scores=scores, excluded=excluded)
+    """A first look at a trip recommends the lowest penalty among the allowed modes."""
+    scores, excluded, blocked, assessments = _assess(metrics, weights, context or Conditions())
+    top = best_of({k: s for k, s in scores.items() if k not in blocked})
+    verdict = _recommend("baseline", current_mode or top, top, f"{top} has the best score for your weights", blocked)
+    return Evaluation(verdict=verdict, metrics=metrics, scores=scores, assessments=assessments, excluded=excluded)
 
 
-def judge_change(metrics: dict[str, ModeMetrics], weights: dict[str, float], current_mode: str) -> Evaluation:
+def judge_change(
+    metrics: dict[str, ModeMetrics], weights: dict[str, float], current_mode: str,
+    context: Conditions | None = None,
+) -> Evaluation:
     """After conditions change, the traveller moves only if an alternative clears both switch gates."""
-    scores, excluded = _score(metrics, weights)
-    verdict = switch_verdict(current_mode, metrics, scores)
-    return Evaluation(verdict=verdict, metrics=metrics, scores=scores, excluded=excluded)
+    scores, excluded, blocked, assessments = _assess(metrics, weights, context or Conditions())
+    verdict = switch_verdict(current_mode, metrics, scores, blocked)
+    return Evaluation(verdict=verdict, metrics=metrics, scores=scores, assessments=assessments, excluded=excluded)
 
 
-def switch_verdict(current_mode: str, metrics: dict[str, ModeMetrics], scores: dict[str, Score]) -> Verdict:
+def switch_verdict(
+    current_mode: str, metrics: dict[str, ModeMetrics], scores: dict[str, Score],
+    blocked: dict[str, str] | None = None,
+) -> Verdict:
     """Switch only if an alternative clears BOTH the score advantage and one absolute savings gate."""
-    top = best_of(scores)
-    if current_mode not in scores:
+    blocked = blocked or {}
+    allowed = {k: s for k, s in scores.items() if k not in blocked}
+    top = best_of(allowed)
+    if current_mode not in allowed:
+        why = f"ruled out by {blocked[current_mode]}" if current_mode in blocked else "not usable on this trip"
         return _recommend("surge", current_mode, top,
-                          f"{current_mode} is not usable on this trip, so there is nothing to stay with; "
-                          f"{top} has the best score")
+                          f"{current_mode} is {why}, so there is nothing to stay with; {top} has the best score",
+                          blocked)
     current = metrics[current_mode]
     current_penalty = scores[current_mode].penalty
     passing: dict[str, GateCheck] = {}
-    for mode, score in scores.items():
+    for mode, score in allowed.items():
         if mode == current_mode:
             continue
         alt = metrics[mode]
@@ -70,11 +86,11 @@ def switch_verdict(current_mode: str, metrics: dict[str, ModeMetrics], scores: d
     if not passing:
         reason = (
             "no alternative meets the switch threshold; conditions have worsened overall"
-            if top == current_mode and len(scores) > 1
+            if top == current_mode and len(allowed) > 1
             else "no alternative cleared both the score-advantage and absolute-savings gates"
         )
         return Verdict(scenario="surge", decision="STAY", current_mode=current_mode, recommended_mode=current_mode,
-                       top_mode=top, reason=reason)
+                       top_mode=top, reason=reason, blocked=blocked)
 
     best_passing = min(scores[m].penalty for m in passing)
     tied = [m for m in passing if scores[m].penalty - best_passing <= TIE_EPSILON]
@@ -84,6 +100,6 @@ def switch_verdict(current_mode: str, metrics: dict[str, ModeMetrics], scores: d
     return Verdict(
         scenario="surge", decision="SWITCH", current_mode=current_mode, recommended_mode=winner, top_mode=top,
         deltas=DecisionDelta(**gate.model_dump(exclude={"advantage", "absolute_gate_passed"})),
-        gate_check=gate,
+        gate_check=gate, blocked=blocked,
         reason=f"{winner} clears both gates (score better by {gate.advantage}) over {current_mode}",
     )

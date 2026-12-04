@@ -35,11 +35,12 @@ interface ComparisonProps {
   modes: ModeMetrics[];
   scores: Baseline['scores'];
   recommended: TravelMode;
+  blocked: Partial<Record<TravelMode, string>>;
   selected: TravelMode;
   onSelect: (mode: TravelMode) => void;
 }
 
-export function Comparison({ modes, scores, recommended, selected, onSelect }: ComparisonProps) {
+export function Comparison({ modes, scores, recommended, blocked, selected, onSelect }: ComparisonProps) {
   return (
     <Section title="ROUTE COMPARISON" aside={fmt.km(modes.find((m) => m.mode === selected)?.distance_km)}>
       {MODE_IDS.map((id) => {
@@ -58,6 +59,7 @@ export function Comparison({ modes, scores, recommended, selected, onSelect }: C
               <Text style={text.strong}>
                 {label}
                 {recommended === id && <Text style={text.accent}>  RECOMMENDED</Text>}
+                {blocked[id] && <Text style={text.muted}>  RULED OUT: {blocked[id]}</Text>}
               </Text>
               <Text style={text.muted}>
                 {metrics?.available ? METRICS.map((m) => m.format(metrics[m.key])).join(' • ') : 'Unavailable for this trip'}
@@ -209,7 +211,7 @@ export function Negotiate({ trip }: { trip: TripState }) {
     return (
       <Section title="AGENT NEGOTIATION">
         <Text style={text.muted}>
-          Speed, Cost, Carbon and Weather agents argue over the real route metrics across two rounds, then a Coordinator
+          Speed, Cost, Carbon and Conditions agents argue over the real route metrics across two rounds, then a Coordinator
           narrates the computed winner.
         </Text>
         <Button title="Start Negotiation" loading={trip.busy.negotiation} onPress={() => void trip.negotiate()} />

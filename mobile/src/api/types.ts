@@ -1,6 +1,6 @@
 /** Mirrors backend/app/schemas.py. */
 export type TravelMode = 'car' | 'two_wheeler' | 'cycling' | 'bus' | 'metro';
-export type Agent = 'speed' | 'cost' | 'carbon' | 'weather';
+export type Agent = 'speed' | 'cost' | 'carbon' | 'conditions';
 export type Priority = 'speed' | 'cost' | 'carbon' | 'balanced';
 export interface Weights {
   time: number;
@@ -56,6 +56,7 @@ export interface Verdict {
   recommended_mode: TravelMode;
   top_mode: TravelMode;
   reason: string;
+  blocked: Partial<Record<TravelMode, string>>;
 }
 export interface Baseline {
   trip_id: string;

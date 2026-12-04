@@ -199,6 +199,7 @@ def build_script(trip: Trip, destination_label: str | None, priority: str | None
         f"costs around {cost} rupees" if cost else "costs nothing",
         f"emits about {carbon} grams of CO2" if carbon else "produces no emissions",
     ]) + ".")
+    parts += [f"I've ruled out {llm.label(m)} because of {cause}." for m, cause in verdict.blocked.items()]
     car = metrics.get("car")
     if mode != "car" and car and car.usable:
         savings = [f"{round(d)} {unit}" for d, unit in (

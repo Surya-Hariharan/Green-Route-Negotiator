@@ -9,7 +9,7 @@ const point = z.tuple([num, num]);
 
 export const TravelModeSchema = z.enum(['car', 'two_wheeler', 'cycling', 'bus', 'metro']);
 export type TravelMode = z.infer<typeof TravelModeSchema>;
-export const AgentSchema = z.enum(['speed', 'cost', 'carbon', 'weather']);
+export const AgentSchema = z.enum(['speed', 'cost', 'carbon', 'conditions']);
 export type Agent = z.infer<typeof AgentSchema>;
 
 export const ModeMetricsSchema = z.object({
@@ -45,7 +45,7 @@ export type Adjustments = z.infer<typeof AdjustmentsSchema>;
 
 export const VerdictSchema = z.object({
   scenario: z.enum(['baseline', 'surge']), decision: z.enum(['RECOMMEND', 'SWITCH', 'STAY']),
-  current_mode: str, recommended_mode: str, top_mode: str, reason: str,
+  current_mode: str, recommended_mode: str, top_mode: str, reason: str, blocked: z.record(str, str),
 });
 export type Verdict = z.infer<typeof VerdictSchema>;
 

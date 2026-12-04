@@ -15,17 +15,18 @@ def _malformed(value: float | None) -> bool:
     return value is None or not math.isfinite(value) or value < 0
 
 
-def score_mode(m: ModeMetrics, weights: dict[str, float]) -> Score:
+def score_mode(m: ModeMetrics, weights: dict[str, float], exposure: float = 0.0) -> Score:
     time, cost = m.duration_min / REFERENCE_MIN, m.estimated_cost_inr / REFERENCE_INR
     carbon = m.estimated_carbon_g / REFERENCE_CO2_G
     return Score(
         mode=m.mode, time_units=round(time, 6), cost_units=round(cost, 6), carbon_units=round(carbon, 6),
-        penalty=round(weights["time"] * time + weights["cost"] * cost + weights["carbon"] * carbon, 6),
+        exposure_units=exposure,
+        penalty=round(weights["time"] * time + weights["cost"] * cost + weights["carbon"] * carbon + exposure, 6),
     )
 
 
 def score_modes(
-    modes: list[ModeMetrics], weights: dict[str, float] | None = None
+    modes: list[ModeMetrics], weights: dict[str, float] | None = None, exposure: dict[str, float] | None = None
 ) -> tuple[dict[str, Score], dict[str, str]]:
     """Returns (scores by mode, excluded mode -> why)."""
     weights = weights or DEFAULT_WEIGHTS
@@ -36,7 +37,7 @@ def score_modes(
         elif any(_malformed(v) for v in (m.duration_min, m.estimated_cost_inr, m.estimated_carbon_g)):
             excluded[m.mode] = "malformed metrics (missing, non-finite, or negative value)"
         else:
-            scores[m.mode] = score_mode(m, weights)
+            scores[m.mode] = score_mode(m, weights, (exposure or {}).get(m.mode, 0.0))
     return scores, excluded
 
 

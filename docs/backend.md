@@ -31,16 +31,28 @@ FastAPI on Python, SQLAlchemy over SQLite.
 | Bus | 25 | 1.50 | ICCT 2024 well-to-wheel over 40 passengers; fare assumed |
 | Metro | 15 | 2.50 | Electrified rail proxy; fare assumed |
 
-### Agent adjustments
+### Agents
 
-| Agent | Adjustment |
-|---|---|
-| Speed | None: times are already door to door |
-| Cost | Ownership share: car +60%, two-wheeler +35%, cycling +₹1 |
-| Carbon | When AQI > 50: `carbon × factor × coefficient` (car 0.15, two-wheeler 0.8, cycling 1.3); factor `(AQI−50)/200`, max 1.5 |
-| Weather | In rain: two-wheeler +15 min, cycling +10 |
+Four specialists in `core/agents/` apply fixed rules; no language model is involved. Each returns an assessment: its
+figure per mode, the mode it advocates, and any modes it rules out.
 
-Proposals are summed per mode and channel, then capped at the larger of 60% of the base value or 5 min / ₹3 / 50 g.
+| Agent | Judges | Adjusts | Rules out |
+|---|---|---|---|
+| Speed | Door-to-door time | – | – |
+| Cost | Money spent | Car +60%, two-wheeler +35%, cycling +₹1 | – |
+| Carbon | Emissions | – | – |
+| Conditions | Rain and air exposure | In rain: two-wheeler +15 min, cycling +10 | See below |
+
+Adjustments are summed per mode and channel, then capped at the larger of 60% of the base value or 5 min / ₹3 / 50 g.
+
+**Air exposure** (AQI above 50) adds to the score, without changing any figure and regardless of the user's weights:
+`min(1.5, factor × weighted minutes / 30)`, with factor `(AQI−50)/200`, max 1.5. Minutes are weighted by activity:
+cycling 1.3, walking 1.0, two-wheeler and waiting 0.8, bus 0.3, car and metro 0.15, parking 0.
+
+**Ruled out:** cycling in heavy rain (≥ 7.6 mm) or at AQI ≥ 300; cycling and two-wheeler in a thunderstorm. A ruled-out
+mode is never recommended or advocated. The user may still choose it, which does not change their weights.
+
+All thresholds and coefficients are uncalibrated assumptions.
 
 ### Door-to-door options
 
@@ -56,7 +68,7 @@ road route's pace (bus × 1.5, metro × 0.8).
 
 ### Scoring and learning
 
-- `score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200)`. **Lower is better.** Default weights
+- `score = w_time·(min / 10) + w_cost·(₹ / 20) + w_carbon·(g CO₂ / 200) + exposure`. **Lower is better.** Default weights
   0.45 / 0.30 / 0.25. The reference values are uncalibrated starting points.
 - The scales are fixed, so an option's score does not depend on which other options exist.
 - Presets: speed .70/.20/.10, cost .20/.70/.10, carbon .10/.20/.70.
@@ -65,7 +77,8 @@ road route's pace (bus × 1.5, metro × 0.8).
 
 ### Verdicts
 
-`core/coordinator.py` is the only code that picks a winner. The baseline recommends the best score. A changed
+`core/coordinator.py` is the only code that picks a winner. It combines the assessments, drops ruled-out modes and
+scores the rest. The baseline recommends the best score. A changed
 scenario applies the switch rule below. Each result is stored on the trip as an `Evaluation` (figures plus verdict), and
 everything downstream reads it.
 

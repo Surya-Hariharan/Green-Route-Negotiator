@@ -7,7 +7,8 @@ from functools import lru_cache
 
 from app.config import get_settings
 from app.core import guardrails
-from app.core.models import AGENT_ROLES, Verdict
+from app.core.agents.conditions import aqi_factor
+from app.core.models import AGENT_ROLES, Conditions, Evaluation
 from app.errors import LLMFailureError
 from app.schemas import AgentArgument, CoordinatorNarration, ExplanationResponse, Transcript, TravelerNegotiation
 
@@ -19,7 +20,8 @@ _PANEL_TIMEOUT_S = 15.0
 TRAFFIC_DISCLOSURE = "Traffic in this demo is simulated: the car route's duration is scaled, not sensed live."
 _TWO_WHEELER_LIMITATION = "Two-wheeler figures are estimates, not a dedicated motorcycle model."
 _LABEL = {"two_wheeler": "two-wheeler"}
-_UNIT = {"speed": "min", "cost": "INR", "carbon": "g CO2", "weather": "min"}
+_FIGURE = {"speed": ("duration_min", "min"), "cost": ("estimated_cost_inr", "INR"),
+           "carbon": ("estimated_carbon_g", "g CO2")}
 
 
 @lru_cache(maxsize=1)
@@ -136,9 +138,9 @@ async def explain(f: dict, category: str | None, text: str | None) -> Explanatio
 
 # --- agent negotiation -------------------------------------------------------------------------
 
-_VOICES = """The 4 agents: speed (lowest duration_min), cost (lowest estimated_cost_inr), carbon (lowest \
-estimated_carbon_g), weather (enclosed modes in rain, otherwise the quickest). Each agent's position is fixed \
-by the data; never argue for another mode. Use only numbers given exactly. 1-2 sentences each."""
+_VOICES = """The 4 agents: speed (shortest door-to-door duration_min), cost (lowest estimated_cost_inr), carbon \
+(lowest estimated_carbon_g), conditions (rain and air quality; it may rule modes out). Each agent's position is \
+already fixed; never argue for another mode. Use only numbers given exactly. 1-2 sentences each."""
 _COORDINATOR_SYSTEM = """You are the Coordinator. A deterministic engine has ALREADY chosen the winner. Narrate \
 why in 2-3 sentences using only given numbers. Never pick or imply a different winner, even if another mode scores \
 higher. Echo computed_winner."""
@@ -149,11 +151,27 @@ _VERDICT_BASIS = {
 }
 
 
-def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
+def _conditions_opening(mode: str, blocked: dict[str, str], context: Conditions) -> str:
+    weather = context.weather
+    if weather and weather.get("is_raining"):
+        opening = f"It is raining ({weather['temp_c']:g}°C), so I back {label(mode)}."
+    elif aqi_factor(context.aqi):
+        opening = f"Air quality is poor, so I back {label(mode)} for the lowest exposure."
+    elif weather:
+        opening = f"No rain right now ({weather['temp_c']:g}°C), so I back {label(mode)} as the quickest."
+    else:
+        opening = f"No live weather or air-quality warning, so I back {label(mode)} only as the quickest option."
+    return opening + "".join(f" I have ruled out {label(m)} because of {cause}." for m, cause in blocked.items())
+
+
+def _fallback_negotiation(modes: dict, evaluation: Evaluation, context: Conditions) -> Transcript:
+    verdict = evaluation.verdict
     winner, staying = verdict.recommended_mode, verdict.decision == "STAY"
+    positions = {a.agent: a.advocates for a in evaluation.assessments}
 
     def value(agent: str, mode: str) -> str:
-        return f"{getattr(modes[mode], guardrails.AGENT_METRIC[agent]):g} {_UNIT[agent]}"
+        field, unit = _FIGURE[agent]
+        return f"{getattr(modes[mode], field):g} {unit}"
 
     def outcome() -> str:
         if staying:
@@ -167,23 +185,18 @@ def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -
             return f"no alternative clears both switch gates, so we stay with {label(winner)}"
         if mode == verdict.top_mode:
             return f"it does not clear both switch gates, so {label(winner)} is chosen"
-        return f"{label(winner)} comes out ahead once time, cost, and carbon are weighed"
+        return f"{label(winner)} comes out ahead once everything is weighed"
 
     first, second = [], []
     for agent in AGENT_ROLES:
-        mode = guardrails.advocate_for(agent, modes, weather)
+        mode = positions[agent]
         won = mode == winner
-        if agent == "weather":
-            if not weather:
-                opening = f"No live weather data for this trip, so I back {label(mode)} only as the quickest option."
-            elif weather.get("is_raining"):
-                opening = f"It is raining ({weather['temp_c']:g}°C), so I advocate for {label(mode)}."
-            else:
-                opening = f"No rain right now ({weather['temp_c']:g}°C), so I back {label(mode)} as the quickest."
+        if agent == "conditions":
+            opening = _conditions_opening(mode, verdict.blocked, context)
             closing = (f"Holding position: {label(mode)} suits conditions and {outcome()}." if won
                        else f"Conceding: {concession(mode)}.")
         else:
-            opening = f"{label(mode)} leads on {agent}: {value(agent, mode)}, the lowest among the modes considered."
+            opening = f"{label(mode)} leads on {agent}: {value(agent, mode)}, the lowest among the allowed modes."
             closing = (
                 f"Holding position: {label(mode)} still leads on {agent} at {value(agent, mode)}, and {outcome()}."
                 if won else
@@ -192,9 +205,9 @@ def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -
         first.append(AgentArgument(agent=agent, round=1, mode_advocated=mode, message=opening))
         second.append(AgentArgument(agent=agent, round=2, mode_advocated=mode, message=closing,
                                     stance="rebut" if won else "concede"))
+    weighed = "time, cost, carbon, and air exposure" if aqi_factor(context.aqi) else "time, cost, and carbon"
     basis = {
-        "RECOMMEND": f"the weighted score selects {label(winner)} as the best balance of time, cost, and carbon "
-                     "for your weights",
+        "RECOMMEND": f"the weighted score selects {label(winner)} as the best balance of {weighed} for your weights",
         "SWITCH": f"the decision is to switch to {label(winner)}, which clears both switch gates",
         "STAY": f"the decision is to stay with {label(winner)}, because no alternative clears both switch gates",
     }[verdict.decision]
@@ -202,7 +215,7 @@ def _fallback_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -
         winner=winner, summary=f"After two rounds, {basis}.", provider="deterministic-fallback"))
 
 
-async def _panel_round(number: int, modes: dict, weather: dict | None, facts: str) -> list[AgentArgument]:
+async def _panel_round(number: int, positions: dict, facts: str) -> list[AgentArgument]:
     fields = {"agent": {"type": "string", "enum": list(AGENT_ROLES)}, "message": {"type": "string"}}
     if number == 2:
         fields["stance"] = {"type": "string", "enum": ["concede", "rebut"]}
@@ -210,18 +223,20 @@ async def _panel_round(number: int, modes: dict, weather: dict | None, facts: st
     task = "Give each agent's opening argument." if number == 1 else "Each agent now concedes or rebuts."
     args = await call_tool(get_settings().groq_model_negotiation, f"You simulate a negotiation panel. {_VOICES}",
                            f"{facts}\n\n{task}", "submit_arguments", schema, 0.3)
-    return [AgentArgument(**raw, round=number, mode_advocated=guardrails.advocate_for(raw["agent"], modes, weather))
+    return [AgentArgument(**raw, round=number, mode_advocated=positions[raw["agent"]])
             for raw in args["arguments"]]
 
 
-async def _groq_negotiation(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
+async def _groq_negotiation(modes: dict, evaluation: Evaluation, context: Conditions) -> Transcript:
+    verdict = evaluation.verdict
     winner = verdict.recommended_mode
-    table = {k: {f: getattr(m, f) for f in set(guardrails.AGENT_METRIC.values())} for k, m in modes.items()}
-    positions = {a: guardrails.advocate_for(a, modes, weather) for a in AGENT_ROLES}
-    facts = f"Modes: {table}\nWeather: {weather}\nFixed positions: {positions}"
-    first = await _panel_round(1, modes, weather, facts)
+    table = {k: {field: getattr(m, field) for field, _ in _FIGURE.values()} for k, m in modes.items()}
+    positions = {a.agent: a.advocates for a in evaluation.assessments}
+    facts = (f"Modes: {table}\nWeather: {context.weather}\nAir quality index: {context.aqi}\n"
+             f"Ruled out: {verdict.blocked}\nFixed positions: {positions}")
+    first = await _panel_round(1, positions, facts)
     said = "\n".join(f"- {a.agent} ({a.mode_advocated}): {a.message}" for a in first)
-    second = await _panel_round(2, modes, weather, f"{facts}\nRound 1:\n{said}")
+    second = await _panel_round(2, positions, f"{facts}\nRound 1:\n{said}")
     said += "\n" + "\n".join(f"- {a.agent} [{a.stance}]: {a.message}" for a in second)
     args = await call_tool(
         get_settings().groq_model_negotiation, _COORDINATOR_SYSTEM,
@@ -233,14 +248,15 @@ async def _groq_negotiation(modes: dict, verdict: Verdict, weather: dict | None)
                       coordinator=CoordinatorNarration(**args, provider="groq"))
 
 
-async def negotiate(modes: dict, verdict: Verdict, weather: dict | None) -> Transcript:
+async def negotiate(modes: dict, evaluation: Evaluation, context: Conditions) -> Transcript:
+    """`modes` are the allowed ones; positions and the winner come from the evaluation."""
     try:
-        transcript = await asyncio.wait_for(_groq_negotiation(modes, verdict, weather), _PANEL_TIMEOUT_S)
-        guardrails.validate_transcript(transcript, modes, verdict.recommended_mode, weather)
+        transcript = await asyncio.wait_for(_groq_negotiation(modes, evaluation, context), _PANEL_TIMEOUT_S)
+        guardrails.validate_transcript(transcript, modes, evaluation, context)
         return transcript
     except (LLMFailureError, TimeoutError, ValueError, TypeError, KeyError) as exc:
         logger.warning("negotiation falling back: %s", exc)
-        return _fallback_negotiation(modes, verdict, weather)
+        return _fallback_negotiation(modes, evaluation, context)
 
 
 # --- traveller-to-traveller mediation ----------------------------------------------------------

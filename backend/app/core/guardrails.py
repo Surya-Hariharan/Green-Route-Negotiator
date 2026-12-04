@@ -2,11 +2,11 @@
 
 import re
 
+from app.core.models import Conditions, Evaluation
+
 _NUMBER = re.compile(r"(?<![A-Z0-9.])-?\d+(?:\.\d+)?")
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3})")
-_ENCLOSED_MODES = ("car", "bus", "metro")
-AGENT_METRIC = {"speed": "duration_min", "cost": "estimated_cost_inr", "carbon": "estimated_carbon_g",
-                "weather": "duration_min"}
+_METRIC_FIELDS = ("duration_min", "estimated_cost_inr", "estimated_carbon_g")
 
 
 class GuardrailError(ValueError):
@@ -25,26 +25,19 @@ def allowed_numbers(values) -> set[str]:
     return {_fmt(x) for v in values if v is not None for x in (v, round(v))}
 
 
-def advocate_for(agent: str, modes: dict, weather: dict | None) -> str:
-    """Each agent's position comes from the data. In rain the weather agent only backs enclosed modes."""
-    pool = list(modes)
-    if agent == "weather" and weather and weather.get("is_raining"):
-        pool = [m for m in pool if m in _ENCLOSED_MODES] or pool
-    return min(pool, key=lambda m: getattr(modes[m], AGENT_METRIC[agent]))
+def _negotiation_numbers(modes: dict, context: Conditions) -> set[str]:
+    values = [getattr(m, field) for m in modes.values() for field in _METRIC_FIELDS]
+    values += [(context.weather or {}).get(k) for k in ("temp_c", "dest_temp_c")]
+    return allowed_numbers([*values, context.aqi])
 
 
-def _negotiation_numbers(modes: dict, weather: dict | None) -> set[str]:
-    values = [getattr(m, field) for m in modes.values() for field in set(AGENT_METRIC.values())]
-    values += [(weather or {}).get(k) for k in ("temp_c", "dest_temp_c")]
-    return allowed_numbers(values)
-
-
-def validate_transcript(transcript, modes: dict, winner: str, weather: dict | None) -> None:
-    allowed = _negotiation_numbers(modes, weather)
+def validate_transcript(transcript, modes: dict, evaluation: Evaluation, context: Conditions) -> None:
+    allowed, winner = _negotiation_numbers(modes, context), evaluation.verdict.recommended_mode
+    positions = {a.agent: a.advocates for a in evaluation.assessments}
     for arg in (*transcript.round_1, *transcript.round_2):
-        expected = advocate_for(arg.agent, modes, weather)
+        expected = positions[arg.agent]
         if arg.mode_advocated != expected:
-            raise GuardrailError(f"{arg.agent} advocated {arg.mode_advocated!r}, data says {expected!r}")
+            raise GuardrailError(f"{arg.agent} advocated {arg.mode_advocated!r}, its assessment says {expected!r}")
         if bad := extract_numbers(arg.message) - allowed:
             raise GuardrailError(f"{arg.agent} argument uses unsupported number(s) {sorted(bad)}")
     if transcript.coordinator.winner != winner:

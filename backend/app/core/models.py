@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 TRACKED_MODES = ("car", "two_wheeler", "cycling", "bus", "metro")
-AGENT_ROLES = ("speed", "cost", "carbon", "weather")
+AGENT_ROLES = ("speed", "cost", "carbon", "conditions")
 OBJECTION_CATEGORIES = (
     "why_switch", "why_stay", "what_changed", "is_traffic_real",
     "are_emissions_exact", "why_this_mode", "unsupported_constraint",
@@ -62,6 +62,7 @@ class Score(BaseModel):
     time_units: float
     cost_units: float
     carbon_units: float
+    exposure_units: float = 0.0  # from the Conditions agent; not scaled by the user's weights
     penalty: float
 
 
@@ -76,6 +77,22 @@ class GateCheck(DecisionDelta):
     absolute_gate_passed: bool
 
 
+class Conditions(BaseModel):
+    """What is going on outside, as far as it is known."""
+
+    aqi: float | None = None
+    weather: dict | None = None
+
+
+class Assessment(BaseModel):
+    """One specialist's finding for a scenario."""
+
+    agent: str
+    advocates: str  # always a mode that has not been ruled out
+    values: dict[str, float]  # the figure this agent judges, per mode; lower is better
+    blocks: dict[str, str] = Field(default_factory=dict)  # mode -> cause
+
+
 class Verdict(BaseModel):
     """The one answer for a scenario. Only core.coordinator creates it; everything else reads it."""
 
@@ -85,6 +102,7 @@ class Verdict(BaseModel):
     recommended_mode: str  # always a scored mode; on STAY it is the current one
     top_mode: str  # lowest penalty, which the switch gates may overrule
     reason: str
+    blocked: dict[str, str] = Field(default_factory=dict)  # ruled out by conditions: mode -> cause
     deltas: DecisionDelta | None = None
     gate_check: GateCheck | None = None
 
@@ -95,6 +113,7 @@ class Evaluation(BaseModel):
     verdict: Verdict
     metrics: dict[str, ModeMetrics]
     scores: dict[str, Score]
+    assessments: list[Assessment]
     excluded: dict[str, str] = Field(default_factory=dict)
 
 

@@ -3,9 +3,10 @@
 import pytest
 
 from app.core import guardrails
-from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, apply_carpool_discount, aqi_factor, enrich
+from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, apply_carpool_discount, enrich
+from app.core.agents.conditions import aqi_factor, exposure_units
 from app.core.coordinator import judge_baseline, judge_change, switch_verdict
-from app.core.models import ModeMetrics, RouteMetrics, Score, Verdict
+from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics, Score
 from app.core.scoring import DEFAULT_WEIGHTS, score_modes
 from app.schemas import AgentArgument, CoordinatorNarration, Transcript
 from app.services.llm import _fallback_negotiation
@@ -65,10 +66,10 @@ def test_factors():
 def test_agent_adjustments_and_clamp():
     metrics = {"car": mode("car", 20, 100, 1000), "cycling": mode("cycling", 10, 0, 0),
                "two_wheeler": mode("two_wheeler", 6, 10, 100)}
-    adjusted, audit = apply_agent_adjustments(metrics, aqi=150, weather={"is_raining": True})
+    adjusted, audit = apply_agent_adjustments(metrics, {"is_raining": True})
     assert adjusted["car"].duration_min == 20  # parking is part of the option, not an adjustment
     assert adjusted["car"].estimated_cost_inr == 160
-    assert adjusted["car"].estimated_carbon_g == 1075  # +15% * aqi factor 0.5
+    assert adjusted["car"].estimated_carbon_g == 1000  # nothing but emissions counts as carbon
     assert adjusted["cycling"].estimated_cost_inr == 1
     assert adjusted["two_wheeler"].duration_min == 11  # 15 rain, clamped to max(0.6 * 6, 5)
     assert any(r["was_clamped"] for r in audit["resolved"])
@@ -83,34 +84,73 @@ def test_carpool_discount():
 MODES = {"car": mode("car", 20, 60, 800), "cycling": mode("cycling", 30, 1, 0)}
 
 
-def verdict_for(winner, decision="RECOMMEND"):
-    return Verdict(scenario="baseline", decision=decision, current_mode=winner, recommended_mode=winner,
-                   top_mode="cycling", reason="test")
+def evaluation_for(winner, decision="RECOMMEND"):
+    evaluation = judge_baseline(MODES, DEFAULT_WEIGHTS, winner)
+    verdict = evaluation.verdict.model_copy(
+        update={"decision": decision, "recommended_mode": winner, "top_mode": "cycling"})
+    return evaluation.model_copy(update={"verdict": verdict})
 
 
 def test_guardrails_reject_override_and_invented_numbers():
-    good = _fallback_negotiation(MODES, verdict_for("cycling"), None)
-    guardrails.validate_transcript(good, MODES, "cycling", None)
+    evaluation = evaluation_for("cycling")
+    good = _fallback_negotiation(MODES, evaluation, Conditions())
+    guardrails.validate_transcript(good, MODES, evaluation, Conditions())
     for change in ({"winner": "car"}, {"summary": "It saves 999 rupees."}):
         bad = good.model_copy(update={"coordinator": good.coordinator.model_copy(update=change)})
         with pytest.raises(guardrails.GuardrailError):
-            guardrails.validate_transcript(bad, MODES, "cycling", None)
+            guardrails.validate_transcript(bad, MODES, evaluation, Conditions())
     liar = Transcript(round_1=[AgentArgument(agent="speed", round=1, mode_advocated="car", message="car: 3 min")],
                       round_2=[], coordinator=CoordinatorNarration(winner="car", summary="", provider="x"))
     with pytest.raises(guardrails.GuardrailError):
-        guardrails.validate_transcript(liar, MODES, "car", None)
+        guardrails.validate_transcript(liar, MODES, evaluation_for("car"), Conditions())
 
 
 def test_fallback_debate_explains_a_stay_that_overrules_the_top_score():
-    talk = _fallback_negotiation(MODES, verdict_for("car", "STAY"), None)
+    talk = _fallback_negotiation(MODES, evaluation_for("car", "STAY"), Conditions())
     assert talk.coordinator.winner == "car" and "stay with car" in talk.coordinator.summary
     assert all("stay with car" in a.message for a in talk.round_2)
 
 
-def test_weather_agent_backs_enclosed_modes_in_rain():
+def advocate(evaluation, agent):
+    return next(a.advocates for a in evaluation.assessments if a.agent == agent)
+
+
+def test_conditions_agent_backs_enclosed_modes_in_rain():
     modes = {"car": mode("car", 25, 1, 1), "two_wheeler": mode("two_wheeler", 10, 1, 1)}
-    assert guardrails.advocate_for("weather", modes, {"is_raining": True}) == "car"
-    assert guardrails.advocate_for("weather", modes, None) == "two_wheeler"
+    wet = Conditions(weather={"is_raining": True, "precip_mm": 1, "description": "Light Rain"})
+    assert advocate(judge_baseline(modes, DEFAULT_WEIGHTS, None, wet), "conditions") == "car"
+    assert advocate(judge_baseline(modes, DEFAULT_WEIGHTS, None), "conditions") == "two_wheeler"
+
+
+def test_bad_air_penalises_the_most_exposed_mode_without_touching_carbon():
+    modes = {"car": mode("car", 30, 20, 500), "cycling": mode("cycling", 30, 1, 0)}
+    air = Conditions(aqi=250)
+    assert exposure_units(modes["cycling"], air) > exposure_units(modes["car"], air) > 0
+    assert exposure_units(modes["cycling"], Conditions(aqi=40)) == 0
+    evaluation = judge_baseline(modes, DEFAULT_WEIGHTS, None, air)
+    assert evaluation.metrics["cycling"].estimated_carbon_g == 0
+    assert evaluation.scores["cycling"].exposure_units == 1.3
+
+
+@pytest.mark.parametrize(("context", "blocked"), [
+    (Conditions(weather={"is_raining": True, "precip_mm": 12, "description": "Rain"}), {"cycling": "heavy rain"}),
+    (Conditions(weather={"is_raining": True, "precip_mm": 1, "description": "Thundery outbreaks"}),
+     {"cycling": "a thunderstorm", "two_wheeler": "a thunderstorm"}),
+    (Conditions(aqi=320), {"cycling": "severe air pollution"}),
+    (Conditions(aqi=200, weather={"is_raining": True, "precip_mm": 1, "description": "Light Rain"}), {}),
+])
+def test_conditions_agent_rules_unsafe_options_out(context, blocked):
+    modes = {"car": mode("car", 60, 200, 3000), "two_wheeler": mode("two_wheeler", 50, 90, 900),
+             "cycling": mode("cycling", 5, 0, 0)}
+    for judge in (judge_baseline, judge_change):
+        evaluation = judge(modes, DEFAULT_WEIGHTS, "cycling", context)
+        verdict = evaluation.verdict
+        assert verdict.blocked == blocked
+        assert verdict.recommended_mode not in blocked
+        assert [a.agent for a in evaluation.assessments] == list(AGENT_ROLES)
+        assert all(a.advocates not in blocked for a in evaluation.assessments)
+        if blocked:
+            assert verdict.decision == "RECOMMEND"
 
 
 def test_number_extraction():

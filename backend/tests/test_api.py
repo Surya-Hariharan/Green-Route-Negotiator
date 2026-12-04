@@ -26,7 +26,7 @@ def test_full_trip_flow(client, world):
     assert {"trip_id", "modes", "raw_modes", "adjustments", "scores", "excluded", "verdict",
             "preference", "weights_used", "current_mode"} <= data.keys()
     assert data["weather"]["is_raining"]
-    assert any(p["agent"] == "weather" for p in data["adjustments"]["proposals"])
+    assert any(p["agent"] == "conditions" for p in data["adjustments"]["proposals"])
     trip = f"/api/v1/trips/{data['trip_id']}"
 
     talk = client.post(f"{trip}/negotiation").json()
@@ -167,3 +167,19 @@ def test_surge_slows_the_car_ride_but_not_the_parking(client):
     minutes = lambda modes: {leg["kind"]: leg["minutes"] for m in modes if m["mode"] == "car" for leg in m["legs"]}  # noqa: E731
     before, surged = minutes(data["modes"]), minutes(after)
     assert surged == {"ride": pytest.approx(before["ride"] * 1.5), "park": before["park"]}
+
+
+def test_a_ruled_out_mode_is_never_recommended_but_can_still_be_chosen(client):
+    data = baseline(client, aqi=320, current_mode="cycling").json()
+    trip = f"/api/v1/trips/{data['trip_id']}"
+    assert data["verdict"]["blocked"] == {"cycling": "severe air pollution"}
+    assert data["verdict"]["recommended_mode"] != "cycling"
+    surge = client.post(f"{trip}/condition-change").json()["verdict"]
+    assert surge["decision"] == "RECOMMEND" and surge["recommended_mode"] != "cycling"
+    talk = client.post(f"{trip}/negotiation").json()
+    assert all(a["mode_advocated"] != "cycling" for a in talk["round_1"])
+    assert "cycling is ruled out" in " ".join(client.post(f"{trip}/explanation", json={}).json()["limitations"])
+    script = client.post("/api/v1/voice/narrate", json={"trip_id": data["trip_id"]}).json()["script"]
+    assert "ruled out cycling because of severe air pollution" in script
+    chosen = client.post(f"{trip}/selection", json={"selected_mode": "cycling"}).json()
+    assert chosen["weights_changed"] is False

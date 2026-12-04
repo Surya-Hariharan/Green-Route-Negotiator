@@ -7,7 +7,7 @@ import uuid
 from app import db, schemas
 from app.core.adjust import apply_agent_adjustments, apply_carpool_discount, enrich
 from app.core.coordinator import judge_baseline, judge_change
-from app.core.models import PRESETS, TRACKED_MODES, Trip
+from app.core.models import PRESETS, TRACKED_MODES, Conditions, Trip
 from app.core.options import scale_ride, total_minutes
 from app.errors import DecisionFailureError, ValidationError
 from app.services import cooperation, llm, routing
@@ -42,6 +42,7 @@ async def _with_destination_weather(weather: dict | None, destination) -> dict |
     if weather is None or far is None:
         return weather or far
     return {**weather, "dest_temp_c": far["temp_c"], "dest_description": far["description"],
+            "precip_mm": max(weather["precip_mm"], far["precip_mm"]),
             "is_raining": weather["is_raining"] or far["is_raining"]}
 
 
@@ -57,11 +58,11 @@ async def evaluate_baseline(body: schemas.BaselineRequest, user_id: str) -> sche
     if (raw["car"].distance_km or 0) > _LONG_TRIP_KM:
         weather = await _with_destination_weather(weather, destination)
 
-    adjusted, audit = apply_agent_adjustments(raw, aqi=body.aqi, weather=weather)
+    adjusted, audit = apply_agent_adjustments(raw, weather)
     carpool = body.willing_to_carpool and adjusted["car"].usable and cooperation.has_match(origin, destination)
     if carpool:
         adjusted = apply_carpool_discount(adjusted)
-    evaluation = judge_baseline(adjusted, weights, body.current_mode)
+    evaluation = judge_baseline(adjusted, weights, body.current_mode, Conditions(aqi=body.aqi, weather=weather))
     trip = Trip(
         trip_id=str(uuid.uuid4()), user_id=user_id, origin=origin, destination=destination,
         current_mode=evaluation.verdict.current_mode, weights_used=weights, raw_metrics=raw, baseline=evaluation,
@@ -71,7 +72,8 @@ async def evaluate_baseline(body: schemas.BaselineRequest, user_id: str) -> sche
     return schemas.BaselineResponse(
         trip_id=trip.trip_id, current_mode=trip.current_mode, modes=list(adjusted.values()),
         raw_modes=list(raw.values()), adjustments=audit, weather=weather, aqi=body.aqi,
-        scores=evaluation.scores, excluded=evaluation.excluded, verdict=evaluation.verdict,
+        scores=evaluation.scores, assessments=evaluation.assessments, excluded=evaluation.excluded,
+        verdict=evaluation.verdict,
         preference=preference, weights_used=weights,
     )
 
@@ -88,17 +90,21 @@ def change_conditions(trip: Trip) -> schemas.ConditionChangeResponse:
         "legs": legs, "duration_min": total_minutes(legs),
         "traffic_segments": routing.segments(points, ("heavy", "mild")) if points else car.traffic_segments,
     })
-    adjusted, audit = apply_agent_adjustments(raw, aqi=trip.aqi, weather=trip.weather)
+    adjusted, audit = apply_agent_adjustments(raw, trip.weather)
     if trip.carpool_discount:
         adjusted = apply_carpool_discount(adjusted)
-    evaluation = judge_change(adjusted, trip.weights_used, trip.current_mode)
+    context = Conditions(aqi=trip.aqi, weather=trip.weather)
+    evaluation = judge_change(adjusted, trip.weights_used, trip.current_mode, context)
     trip = trip.model_copy(update={"surge": evaluation, "adjustments": audit})
     db.save_trip(trip)
     return schemas.ConditionChangeResponse(
         trip_id=trip.trip_id,
-        before=schemas.StateSnapshot(modes=list(trip.baseline.metrics.values()), scores=trip.baseline.scores),
+        before=schemas.StateSnapshot(
+            modes=list(trip.baseline.metrics.values()), scores=trip.baseline.scores,
+            assessments=trip.baseline.assessments),
         after=schemas.StateSnapshot(
-            modes=list(adjusted.values()), scores=evaluation.scores, excluded=evaluation.excluded),
+            modes=list(adjusted.values()), scores=evaluation.scores, assessments=evaluation.assessments,
+            excluded=evaluation.excluded),
         verdict=evaluation.verdict, traffic_disclosure=llm.TRAFFIC_DISCLOSURE,
         surge_experiment_timings={"api_call_seconds": 0.0, "surge_multiplier": SURGE_MULTIPLIER, "simulated": True},
     )
@@ -128,7 +134,8 @@ def record_selection(trip: Trip, body: schemas.SelectionRequest) -> schemas.Sele
             eco_score=_CARPOOL_ECO_SCORE if shared and selected == "car" else _ECO_SCORE[selected],
         )
 
-    learn = selected != recommended and selected != trip.selected_mode  # re-confirming must not stack
+    learn = (selected != recommended and selected != trip.selected_mode  # re-confirming must not stack
+             and selected not in trip.evaluation.verdict.blocked)  # a ruled-out choice is not a comparable one
     if learn:
         def advantage(better: float, worse: float) -> float:
             return max(-1.0, min(1.0, worse - better))  # capped, so one long trip cannot swing the weights
@@ -153,21 +160,23 @@ def explanation_facts(trip: Trip) -> dict:
     facts = {
         "decision": verdict.decision, "current_mode": verdict.current_mode,
         "recommended_mode": verdict.recommended_mode, "score_advantage": None, "time_saved_min": None,
-        "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surge is not None, "limitations": [],
+        "cost_saved_inr": None, "carbon_saved_g": None, "is_simulated": trip.surge is not None,
+        "limitations": [f"{llm.label(m)} is ruled out because of {cause}." for m, cause in verdict.blocked.items()],
     }
     if verdict.gate_check:
         facts.update(score_advantage=verdict.gate_check.advantage, **verdict.deltas.model_dump())
     elif verdict.decision == "RECOMMEND":
         winner = verdict.recommended_mode
-        if others := [s.penalty for mode, s in scores.items() if mode != winner]:
+        if others := [s.penalty for mode, s in scores.items() if mode != winner and mode not in verdict.blocked]:
             facts["score_advantage"] = round(min(others) - scores[winner].penalty, 6)
     return facts
 
 
 async def run_negotiation(trip: Trip) -> schemas.NegotiationResponse:
     evaluation = trip.evaluation
-    modes = {k: m for k, m in evaluation.metrics.items() if m.available and k in evaluation.scores}
+    modes = {k: m for k, m in evaluation.metrics.items()
+             if m.available and k in evaluation.scores and k not in evaluation.verdict.blocked}
     if len(modes) < 2:
         raise DecisionFailureError("fewer than 2 usable modes -- nothing to negotiate over")
-    transcript = await llm.negotiate(modes, evaluation.verdict, trip.weather)
+    transcript = await llm.negotiate(modes, evaluation, Conditions(aqi=trip.aqi, weather=trip.weather))
     return schemas.NegotiationResponse(**transcript.model_dump(), trip_id=trip.trip_id, verdict=evaluation.verdict)

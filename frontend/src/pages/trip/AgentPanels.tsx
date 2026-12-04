@@ -59,7 +59,7 @@ export function NegotiationFeed({ query, ready }: { query: UseQueryResult<Negoti
       <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center text-xs text-white/70">
         <Sparkles className="h-5 w-5 text-[#8EE074]" />
         <h3 className="text-sm font-semibold text-white">Agent Negotiation</h3>
-        <p>{ready ? 'Negotiation has not run yet.' : 'Speed, Cost, Carbon, and Weather agents debate once a trip has at least two usable modes.'}</p>
+        <p>{ready ? 'Negotiation has not run yet.' : 'Speed, Cost, Carbon, and Conditions agents debate once a trip has at least two usable modes.'}</p>
       </div>
     );
   }

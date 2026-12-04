@@ -1,6 +1,7 @@
-"""Cost/carbon factors and the four specialist agents' bounded adjustments."""
+"""Cost and carbon factors, and bounded application of the agents' adjustments."""
 
-from app.core.models import AGENT_ROLES, ModeMetrics, RouteMetrics
+from app.core import agents
+from app.core.models import AGENT_ROLES, Conditions, ModeMetrics, RouteMetrics
 from app.core.options import door_to_door, total_minutes
 
 # gCO2/km. car: CAFE-II ~113 x 1.4 real-world gap (ICCT). two_wheeler: ICCT FY20-21 38.2 x 1.2.
@@ -54,54 +55,16 @@ def enrich(route: RouteMetrics) -> ModeMetrics:
     )
 
 
-OWNERSHIP_UPLIFT = {"car": 0.6, "two_wheeler": 0.35}
-CYCLING_WEAR_INR = 1.0
-AQI_EXPOSURE_COEFF = {"car": 0.15, "two_wheeler": 0.8, "cycling": 1.3}
-AQI_CLEAN, AQI_SEVERE, AQI_FACTOR_CAP = 50.0, 250.0, 1.5
-RAIN_DELAY_MIN = {"two_wheeler": 15.0, "cycling": 10.0}
 MAX_RELATIVE_ADJUSTMENT = 0.6
 MIN_ABSOLUTE_CAP = {"duration_min": 5.0, "estimated_cost_inr": 3.0, "estimated_carbon_g": 50.0}
 _DECIMALS = {"duration_min": 3, "estimated_cost_inr": 2, "estimated_carbon_g": 2}
 
 
-def aqi_factor(aqi: float | None) -> float:
-    if aqi is None or aqi <= AQI_CLEAN:
-        return 0.0
-    return min((aqi - AQI_CLEAN) / (AQI_SEVERE - AQI_CLEAN), AQI_FACTOR_CAP)
-
-
-def _propose(metrics: dict[str, ModeMetrics], aqi: float | None, weather: dict | None) -> list[dict]:
-    out: list[dict] = []
-
-    def add(agent: str, mode: str, channel: str, delta: float, reason: str) -> None:
-        out.append({"agent": agent, "mode": mode, "channel": channel, "delta": delta, "reason": reason})
-
-    usable = {k: m for k, m in metrics.items() if m.usable}
-    for mode, m in usable.items():
-        if mode == "cycling":
-            add("cost", mode, "estimated_cost_inr", CYCLING_WEAR_INR,
-                f"Cycling burns no fuel; Rs.{CYCLING_WEAR_INR:g} stands in for per-trip wear.")
-        elif uplift := OWNERSHIP_UPLIFT.get(mode):
-            add("cost", mode, "estimated_cost_inr", m.estimated_cost_inr * uplift,
-                f"Fuel cost excludes parking, tolls and upkeep; +{uplift:.0%} adds a marginal share for {mode}.")
-    if factor := aqi_factor(aqi):
-        for mode, m in usable.items():
-            if coeff := AQI_EXPOSURE_COEFF.get(mode):
-                add("carbon", mode, "estimated_carbon_g", m.estimated_carbon_g * factor * coeff,
-                    f"At AQI {aqi:g}, exposure rises with breathing rate and time outdoors ({mode}: {coeff:g}).")
-    if weather and weather.get("is_raining"):
-        for mode, m in metrics.items():
-            if m.available and (delay := RAIN_DELAY_MIN.get(mode)):
-                add("weather", mode, "duration_min", delay,
-                    f"It is raining ({weather.get('description', 'Rain')}); +{delay:g} min for {mode} caution.")
-    return out
-
-
 def apply_agent_adjustments(
-    metrics: dict[str, ModeMetrics], aqi: float | None = None, weather: dict | None = None
+    metrics: dict[str, ModeMetrics], weather: dict | None = None
 ) -> tuple[dict[str, ModeMetrics], dict]:
     """Sum proposals per (mode, channel), clamp each sum, and apply. Returns (adjusted, audit trail)."""
-    proposals = _propose(metrics, aqi, weather)
+    proposals = agents.propose(metrics, Conditions(weather=weather))
     totals: dict[tuple[str, str], float] = {}
     for p in proposals:
         key = (p["mode"], p["channel"])

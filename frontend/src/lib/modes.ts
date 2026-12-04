@@ -15,7 +15,7 @@ export const AGENTS: Record<Agent, { label: string; Icon: LucideIcon; color: str
   speed: { label: 'Speed', Icon: Zap, color: 'text-sky-300 bg-sky-400/15 border-sky-400/30' },
   cost: { label: 'Cost', Icon: IndianRupee, color: 'text-amber-300 bg-amber-400/15 border-amber-400/30' },
   carbon: { label: 'Carbon', Icon: Leaf, color: 'text-[#8EE074] bg-[#8EE074]/15 border-[#8EE074]/30' },
-  weather: { label: 'Weather', Icon: Sparkles, color: 'text-indigo-300 bg-indigo-400/15 border-indigo-400/30' },
+  conditions: { label: 'Conditions', Icon: Sparkles, color: 'text-indigo-300 bg-indigo-400/15 border-indigo-400/30' },
 };
 
 export const cn = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(' ');

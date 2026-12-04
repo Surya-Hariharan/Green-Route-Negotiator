@@ -16,7 +16,7 @@ export const AGENTS: Record<Agent, { label: string; Icon: LucideIcon; color: str
   speed: { label: 'Speed Agent', Icon: Zap, color: colors.sky, bg: colors.skySoft },
   cost: { label: 'Cost Agent', Icon: IndianRupee, color: colors.amber, bg: colors.amberSoft },
   carbon: { label: 'Carbon Agent', Icon: Leaf, color: colors.green, bg: colors.greenSoft },
-  weather: { label: 'Weather Agent', Icon: Sparkles, color: colors.purple, bg: colors.purpleSoft },
+  conditions: { label: 'Conditions Agent', Icon: Sparkles, color: colors.purple, bg: colors.purpleSoft },
 };
 
 const place = (label: string, lat: number, lon: number): Place => ({ label, lat, lon });
