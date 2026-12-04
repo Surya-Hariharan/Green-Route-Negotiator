@@ -3,7 +3,6 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, Touc
 import { MapPin } from 'lucide-react-native';
 import type { Place } from '../api/types';
 import { usePlaceSearch } from '../lib/location';
-import { PLACES } from '../lib/travel';
 import { colors, radii } from '../theme';
 import { Button, ErrorBanner, styles as shared, text } from './Primitives';
 
@@ -11,11 +10,13 @@ export type PickerTarget = 'origin' | 'destination' | null;
 
 export function LocationPicker({ target, onSelect, onClose }: { target: PickerTarget; onSelect: (place: Place) => void; onClose: () => void }) {
   const [query, setQuery] = useState('');
-  const search = usePlaceSearch(target ? query : '');
-  const searching = query.trim().length >= 3;
-  const list = searching ? search.results : PLACES;
-  const close = () => {
+  const { results, loading, error, search, reset } = usePlaceSearch();
+  const clear = () => {
     setQuery('');
+    reset();
+  };
+  const close = () => {
+    clear();
     onClose();
   };
   return (
@@ -27,21 +28,23 @@ export function LocationPicker({ target, onSelect, onClose }: { target: PickerTa
             style={shared.input}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search any location, e.g. Chennai Central"
+            onSubmitEditing={() => void search(query)}
+            returnKeyType="search"
+            placeholder="Search for a place"
             placeholderTextColor={colors.dim}
             autoCorrect={false}
           />
+          <Button title="Search" loading={loading} disabled={query.trim().length < 2} onPress={() => void search(query)} />
           <ScrollView style={{ maxHeight: 300 }} keyboardShouldPersistTaps="handled">
-            {!searching && <Text style={text.muted}>Suggested places, or type 3+ characters to search anywhere</Text>}
-            {search.loading && <ActivityIndicator color={colors.green} />}
-            <ErrorBanner message={searching ? search.error : null} />
-            {searching && !search.loading && !search.error && !list.length && <Text style={text.muted}>No locations found.</Text>}
-            {list.map((place) => (
+            {loading && <ActivityIndicator color={colors.green} />}
+            <ErrorBanner message={error} />
+            {!loading && !error && results?.length === 0 && <Text style={text.muted}>No places found.</Text>}
+            {results?.map((place) => (
               <TouchableOpacity
                 key={`${place.lat},${place.lon},${place.label}`}
                 style={styles.item}
                 onPress={() => {
-                  setQuery('');
+                  clear();
                   onSelect(place);
                 }}
               >

@@ -9,7 +9,8 @@ import { api, getBaseUrl, messageOf, setManualBaseUrl } from '../api/client';
 import type { BaselineRequest, Place, Priority, Weights } from '../api/types';
 import { useCurrentLocation } from '../lib/location';
 import { useSession } from '../providers/SessionProvider';
-import { between, DEMO } from '../lib/travel';
+import { useMeta } from '../lib/meta';
+import { between } from '../lib/travel';
 import { colors } from '../theme';
 import { Button, Card, Chip, ErrorBanner, Meter, Screen, Section, styles, text } from '../components/Primitives';
 import { LocationPicker, type PickerTarget } from '../components/LocationPicker';
@@ -29,7 +30,7 @@ const WEIGHTS = [
   { key: 'carbon', label: 'Carbon (CO₂)', color: colors.green },
 ] as const;
 const FACTS = [
-  { Icon: Car, value: '5', label: 'Modes\nCompared' },
+  { Icon: Car, value: 'Share', label: 'Rides With\nOthers' },
   { Icon: MessageSquareText, value: '4', label: 'Specialist\nAgents' },
   { Icon: Scale, value: '2', label: 'Negotiation\nRounds' },
   { Icon: Leaf, value: 'Learns', label: 'Your\nPreference' },
@@ -88,6 +89,7 @@ export function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const voice = useVoiceTripFlow(origin);
+  const demo = useMeta()?.demo_trip;
 
   useEffect(() => {
     if (location.point) setOrigin((chosen) => chosen ?? location.point); // never overrides a manual choice
@@ -146,7 +148,7 @@ export function HomeScreen() {
         <Text style={[text.body, { textAlign: 'center' }]}>
           {voice.recorder.permissionDenied
             ? 'Microphone access is off. Enable it in Settings, or type your route below.'
-            : "Try “Take me to Anna Nagar” — I'll compare your options and tell you the best way."}
+            : "Try “Take me to the railway station” — I'll compare your options and tell you the best way."}
         </Text>
       </Card>
 
@@ -240,18 +242,20 @@ export function HomeScreen() {
         ))}
       </Section>
 
-      <Section title="TRY THE DEMO ROUTE" variant="accent">
-        <Text style={text.strong}>{DEMO.origin.label} → {DEMO.destination.label}</Text>
-        <Text style={text.muted}>~3.2 km · full negotiation + surge demo</Text>
-        <Button
-          title={loading === 'demo' ? 'Loading…' : 'View Route'}
-          variant="glass"
-          Icon={ArrowRight}
-          loading={loading === 'demo'}
-          disabled={!ready}
-          onPress={() => void plan('demo', DEMO.origin, DEMO.destination, { current_mode: 'car' })}
-        />
-      </Section>
+      {demo && (
+        <Section title="TRY THE DEMO ROUTE" variant="accent">
+          <Text style={text.strong}>{demo.origin.label} → {demo.destination.label}</Text>
+          <Text style={text.muted}>Demo mode: includes invented drivers and transit estimates</Text>
+          <Button
+            title={loading === 'demo' ? 'Loading…' : 'View Route'}
+            variant="glass"
+            Icon={ArrowRight}
+            loading={loading === 'demo'}
+            disabled={!ready}
+            onPress={() => void plan('demo', demo.origin, demo.destination, { current_mode: 'car' })}
+          />
+        </Section>
+      )}
 
       {__DEV__ && <ConnectionTool />}
 

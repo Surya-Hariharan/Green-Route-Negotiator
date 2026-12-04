@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api, messageOf } from '../api/client';
 import type { Baseline, BaselineRequest, Explanation, Negotiation, Objection, Place, Selection, Surge, TravelMode } from '../api/types';
 import { useSession } from '../providers/SessionProvider';
-import { between, DEMO } from '../lib/travel';
+import { useMeta } from '../lib/meta';
+import { between } from '../lib/travel';
 import type { VoiceTrip } from '../voice/useVoiceTripFlow';
 
 export interface TripParams extends VoiceTrip {
@@ -37,6 +38,7 @@ const fresh = (trip?: TripParams, selected?: TravelMode): State => ({
 
 export function useTrip(incoming: TripParams | undefined) {
   const { ready } = useSession();
+  const demo = useMeta()?.demo_trip;
   const [state, setState] = useState<State>(() => fresh(incoming));
   const current = useRef<string | undefined>(incoming?.baseline.trip_id);
   const planning = useRef(0);
@@ -87,9 +89,11 @@ export function useTrip(incoming: TripParams | undefined) {
     }
   }, [incoming]);
 
+  const planDemo = () => demo && void plan(demo.origin, demo.destination, 'car');
+  // In demo mode an empty workspace opens on the demo trip.
   useEffect(() => {
-    if (!state.trip && ready) void plan(DEMO.origin, DEMO.destination, 'car');
-  }, [ready]);
+    if (!state.trip && ready) planDemo();
+  }, [ready, demo]);
 
   const explain = (objection?: Objection) => run('explanation', (id) => api.explanation(id, objection));
   useEffect(() => {
@@ -101,7 +105,8 @@ export function useTrip(incoming: TripParams | undefined) {
     ready,
     plan,
     select: (mode: TravelMode) => setState((s) => ({ ...s, selected: mode })),
-    retry: () => void plan(DEMO.origin, DEMO.destination, 'car'),
+    hasDemo: Boolean(demo),
+    retry: planDemo,
     explain,
     surge: () =>
       run('surge', async (id) => {

@@ -6,6 +6,7 @@ import { colors } from '../theme';
 import { Button, Card, Chip, ErrorBanner, Screen, Section, styles, text } from '../components/Primitives';
 import { LocationPicker, type PickerTarget } from '../components/LocationPicker';
 import { RouteMap } from '../components/RouteMap';
+import { TripRides } from './TripRides';
 import { Choice, Comparison, Decision, Explain, Negotiate, Spoken, Surge } from './TripSections';
 import { useTrip, type TripParams } from './useTrip';
 
@@ -19,12 +20,17 @@ export function TripScreen() {
         {trip.error ? (
           <>
             <ErrorBanner message={trip.error} />
-            <Button title="Try again" onPress={trip.retry} />
+            <Button title="Try again" onPress={() => trip.retry()} />
           </>
-        ) : (
+        ) : trip.hasDemo || trip.busy.plan ? (
           <Card style={{ alignItems: 'center' }}>
             <ActivityIndicator color={colors.green} />
             <Text style={text.muted}>Planning the demo route…</Text>
+          </Card>
+        ) : (
+          <Card style={{ alignItems: 'center' }}>
+            <Text style={text.strong}>No trip yet</Text>
+            <Text style={text.muted}>Plan one from the Home tab.</Text>
           </Card>
         )}
       </Screen>
@@ -64,6 +70,11 @@ export function TripScreen() {
       </Section>
 
       <ErrorBanner message={trip.error} />
+      {!baseline.city.covers_trip && (
+        <Card>
+          <Text style={text.muted}>This trip starts outside the covered cities, so {baseline.city.name}'s fares and emission figures are used.</Text>
+        </Card>
+      )}
       <RouteMap routes={modes} selected={mapMode} caption={`${short(origin.label)} → ${short(destination.label)}`} />
       {narration && !surge && <Spoken narration={narration} />}
       <Comparison
@@ -76,6 +87,7 @@ export function TripScreen() {
       />
       <Surge trip={trip} />
       {surge && <Decision surge={surge} />}
+      {(trip.selected === 'car' || trip.selected === 'shared_car') && <TripRides tripId={baseline.trip_id} />}
       <Choice trip={trip} />
       <Explain trip={trip} />
       <Negotiate trip={trip} />

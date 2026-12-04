@@ -1,7 +1,7 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Compass, Home, Info, User, type LucideIcon } from 'lucide-react-native';
+import { Compass, Home, Info, User, Users, type LucideIcon } from 'lucide-react-native';
 import { SessionProvider } from '../providers/SessionProvider';
 import { HomeScreen } from '../screens/HomeScreen';
 import { colors } from '../theme';
@@ -33,6 +33,7 @@ function Tabs() {
         getComponent={() => require('../screens/TripScreen').TripScreen}
         options={{ tabBarLabel: 'Trip Workspace', tabBarIcon: icon(Compass) }}
       />
+      <Tab.Screen name="Rides" getComponent={() => require('../screens/RidesScreen').RidesScreen} options={{ tabBarIcon: icon(Users) }} />
       <Tab.Screen
         name="HowItWorks"
         getComponent={() => require('../screens/HowItWorksScreen').HowItWorksScreen}

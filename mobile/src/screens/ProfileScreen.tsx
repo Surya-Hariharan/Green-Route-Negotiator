@@ -115,6 +115,16 @@ function SignedIn({ user }: { user: User }) {
           ])
         }
       />
+      <LightButton
+        ghost
+        title="Delete account"
+        onPress={() =>
+          Alert.alert('Delete account?', 'Your trips, preferences and rides are removed. This cannot be undone.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: () => void api.deleteMe().then(logout, (failure) => setError(messageOf(failure))) },
+          ])
+        }
+      />
     </ScrollView>
   );
 }

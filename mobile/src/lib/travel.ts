@@ -1,4 +1,4 @@
-/** Places, travel modes, formatting and form validation. */
+/** Travel modes, formatting and form validation. */
 import { Bike, Bus, Car, IndianRupee, Leaf, Sparkles, TrainFront, Users, Zap, type LucideIcon } from 'lucide-react-native';
 import type { Agent, Place, TravelMode } from '../api/types';
 import { colors } from '../theme';
@@ -20,21 +20,6 @@ export const AGENTS: Record<Agent, { label: string; Icon: LucideIcon; color: str
   conditions: { label: 'Conditions Agent', Icon: Sparkles, color: colors.purple, bg: colors.purpleSoft },
 };
 
-const place = (label: string, lat: number, lon: number): Place => ({ label, lat, lon });
-
-export const PLACES: Place[] = [
-  place('Tidel Park, Coimbatore', 10.9955, 76.9605),
-  place('PSG Tech, Coimbatore', 11.007, 76.9735),
-  place('Gandhipuram, Coimbatore', 11.0168, 76.9558),
-  place('Peelamedu, Coimbatore', 11.0183, 76.9725),
-  place('RS Puram, Coimbatore', 11.005, 76.95),
-  place('Town Hall, Coimbatore', 11.0005, 76.962),
-  place('Singanallur, Coimbatore', 11.002, 77.005),
-  place('Saravanampatti, Coimbatore', 11.045, 76.99),
-];
-/** The fixed demo trip; matches the backend's cached fallback route. */
-export const DEMO = { origin: PLACES[0], destination: PLACES[1] };
-
 export const between = (origin: Place, destination: Place) => ({
   origin_lon: origin.lon,
   origin_lat: origin.lat,
@@ -51,6 +36,19 @@ export const fmt = {
     shown(v, '-- g CO₂', (n) => (n >= 1000 ? `${(n / 1000).toFixed(2)} kg CO₂` : `${Math.round(n)} g CO₂`)),
   km: (v?: number | null) => shown(v, '-- km', (n) => `${n.toFixed(1)} km`),
 };
+
+export const fmtWhen = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** The next moment the clock shows "HH:MM": today if still ahead, otherwise tomorrow. */
+export function nextTimeOfDay(value: string, now = new Date()): Date | null {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(value.trim());
+  if (!match) return null;
+  const at = new Date(now);
+  at.setHours(Number(match[1]), Number(match[2]), 0, 0);
+  if (at < now) at.setDate(at.getDate() + 1);
+  return at;
+}
 
 export const MIN_PASSWORD = 8;
 export const isIdentifier = (value: string) =>

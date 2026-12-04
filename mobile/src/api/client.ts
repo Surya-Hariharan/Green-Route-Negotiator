@@ -46,7 +46,8 @@ async function forgetAnonymousToken() {
   await SecureStore.deleteItemAsync(ANON_TOKEN_KEY).catch(() => undefined);
 }
 
-const isPublic = (path: string) => path === '/health' || path.startsWith('/auth/');
+const isPublic = (path: string) => path === '/health' || path === '/meta' || path.startsWith('/auth/');
+const needsAccount = (path: string) => path.startsWith('/users/') || path.startsWith('/rides/');
 
 export function setSession(next: string | null, expired?: () => void) {
   token = next;
@@ -66,7 +67,7 @@ export const messageOf = (error: unknown) => (error instanceof Error ? error.mes
 async function request<R>(path: string, body?: object | FormData, method = body ? 'POST' : 'GET', timeoutMs = DEFAULT_TIMEOUT_MS): Promise<R> {
   if (isPublic(path)) return send<R>(path, body, method, timeoutMs, null);
   // Account routes must not fall back: their 401 would throw away the device's anonymous identity.
-  if (path.startsWith('/users/')) return send<R>(path, body, method, timeoutMs, token);
+  if (needsAccount(path)) return send<R>(path, body, method, timeoutMs, token);
   if (token) return send<R>(path, body, method, timeoutMs, token);
   try {
     return await send<R>(path, body, method, timeoutMs, await anonymousToken());
@@ -120,7 +121,10 @@ export const api = {
 
   signup: (body: { identifier: string; password: string; name: string }) => request<T.Token>('/auth/signup', body),
   login: (body: { identifier: string; password: string }) => request<T.Token>('/auth/login', body),
+  meta: () => request<T.Meta>('/meta'),
+  searchPlaces: (query: string) => request<T.Place[]>(`/places/search?q=${encodeURIComponent(query)}`),
   me: () => request<{ user: T.User }>('/users/me'),
+  deleteMe: () => request<null>('/users/me', undefined, 'DELETE'),
   preference: () => request<T.LearnedPreference>('/users/me/preference'),
 
   baseline: (body: T.BaselineRequest) => request<T.Baseline>('/trips/baseline', body),
@@ -129,6 +133,15 @@ export const api = {
   negotiation: (id: string) => request<T.Negotiation>(trip(id, 'negotiation'), undefined, 'POST'),
   explanation: (id: string, objection_category?: T.Objection) =>
     request<T.Explanation>(trip(id, 'explanation'), { objection_category }),
+
+  cooperation: (id: string) => request<T.Cooperation>(trip(id, 'cooperation'), undefined, 'POST'),
+  requestRide: (body: { offer_id: string; trip_id: string }) => request<T.RequestState>('/rides/requests', body),
+  myRequests: () => request<T.OutgoingRequest[]>('/rides/requests/mine'),
+  withdrawRequest: (id: string) => request<null>(`/rides/requests/${encodeURIComponent(id)}`, undefined, 'DELETE'),
+  decideRequest: (id: string, accept: boolean) => request<null>(`/rides/requests/${encodeURIComponent(id)}/decision`, { accept }),
+  publishRide: (body: T.RideOfferRequest) => request<T.OfferView>('/rides/offers', body),
+  myOffers: () => request<T.OfferView[]>('/rides/offers/mine'),
+  cancelOffer: (id: string) => request<null>(`/rides/offers/${encodeURIComponent(id)}`, undefined, 'DELETE'),
 
   transcribe(uri: string) {
     const form = new FormData();

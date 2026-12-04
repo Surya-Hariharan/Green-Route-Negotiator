@@ -1,6 +1,7 @@
 /** Device position and place search. */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Location from 'expo-location';
+import { api, messageOf } from '../api/client';
 import type { Place } from '../api/types';
 
 async function describe(longitude: number, latitude: number): Promise<string> {
@@ -48,42 +49,35 @@ export function useCurrentLocation() {
   return { point, loading, denied, refresh };
 }
 
-export function usePlaceSearch(query: string) {
-  const [results, setResults] = useState<Place[]>([]);
+/** Searches when asked rather than on every keystroke: the server's fallback geocoder does not allow autocomplete. */
+export function usePlaceSearch() {
+  const [results, setResults] = useState<Place[] | null>(null); // null: nothing searched yet
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const text = query.trim();
+  const latest = useRef(0);
 
-  useEffect(() => {
-    setResults([]);
+  const reset = useCallback(() => {
+    latest.current += 1;
+    setResults(null);
     setError(null);
-    if (text.length < 3) return setLoading(false);
-    setLoading(true);
-    const controller = new AbortController(); // a newer query cancels the older request
-    let current = true;
-    const timer = setTimeout(async () => {
-      const deadline = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=8&q=${encodeURIComponent(text)}`,
-          { signal: controller.signal, headers: { 'Accept-Language': 'en', 'User-Agent': 'GreenRouteMobile/1.0' } },
-        );
-        if (!response.ok) throw new Error();
-        const data: { display_name: string; lon: string; lat: string }[] = await response.json();
-        if (current) setResults(data.map((d) => ({ label: d.display_name, lon: Number(d.lon), lat: Number(d.lat) })));
-      } catch {
-        if (current) setError('Location search failed. Check your connection and try again.');
-      } finally {
-        clearTimeout(deadline);
-        if (current) setLoading(false);
-      }
-    }, 500);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [text]);
+    setLoading(false);
+  }, []);
 
-  return { results, loading, error };
+  const search = useCallback(async (query: string) => {
+    const text = query.trim();
+    if (text.length < 2) return;
+    const ticket = ++latest.current; // an older answer must not replace a newer one
+    setLoading(true);
+    setError(null);
+    try {
+      const found = await api.searchPlaces(text);
+      if (ticket === latest.current) setResults(found);
+    } catch (failure) {
+      if (ticket === latest.current) setError(messageOf(failure));
+    } finally {
+      if (ticket === latest.current) setLoading(false);
+    }
+  }, []);
+
+  return { results, loading, error, search, reset };
 }

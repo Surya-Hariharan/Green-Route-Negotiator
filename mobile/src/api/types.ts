@@ -57,8 +57,13 @@ export interface Verdict {
   reason: string;
   blocked: Partial<Record<TravelMode, string>>;
 }
+export interface CityContext {
+  name: string;
+  covers_trip: boolean;
+}
 export interface Baseline {
   trip_id: string;
+  city: CityContext;
   current_mode: TravelMode;
   modes: ModeMetrics[];
   scores: Partial<Record<TravelMode, { penalty: number }>>;
@@ -121,4 +126,68 @@ export interface User {
 export interface Token {
   access_token: string;
   user: User;
+}
+
+export interface Meta {
+  demo_mode: boolean;
+  cities: { id: string; name: string; center: [number, number] }[];
+  default_city: string;
+  demo_trip: { origin: Place; destination: Place } | null;
+}
+
+export interface RequestState {
+  id: string;
+  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+}
+export interface RideMatch {
+  offer_id: string;
+  driver_name: string;
+  driver_mode: TravelMode;
+  departs_at: string;
+  origin_name: string;
+  destination_name: string;
+  pickup_gap_m: number;
+  seats_left: number;
+  estimated_user_cost_saving_inr: number;
+  estimated_carbon_saved_g: number;
+  request: RequestState | null;
+  is_demo: boolean;
+}
+export interface Cooperation {
+  candidates: RideMatch[];
+  can_request: boolean;
+  note: string;
+}
+export interface Contact {
+  email: string | null;
+  phone: string | null;
+}
+export interface OfferView {
+  id: string;
+  origin_name: string;
+  destination_name: string;
+  departs_at: string;
+  seats: number;
+  seats_left: number;
+  status: 'open' | 'cancelled';
+  requests: (RequestState & { rider_name: string; contact: Contact | null })[];
+}
+export interface OutgoingRequest extends RequestState {
+  driver_name: string;
+  origin_name: string;
+  destination_name: string;
+  departs_at: string;
+  contact: Contact | null;
+}
+export interface RideOfferRequest {
+  mode: 'car' | 'two_wheeler';
+  origin_lat: number;
+  origin_lon: number;
+  origin_name: string;
+  dest_lat: number;
+  dest_lon: number;
+  destination_name: string;
+  departs_at: string;
+  window_min: number;
+  seats: number;
 }

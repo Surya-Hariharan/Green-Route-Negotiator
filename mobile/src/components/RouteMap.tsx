@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { ModeMetrics, TravelMode } from '../api/types';
+import { useMeta } from '../lib/meta';
 import { MODES } from '../lib/travel';
 import { colors, radii } from '../theme';
 
-const REGION = { latitude: 10.9955, longitude: 76.9605, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+const SPAN = { latitudeDelta: 0.05, longitudeDelta: 0.05 };
 const PADDING = { top: 28, right: 28, bottom: 28, left: 28 };
 
 export function RouteMap({ routes, selected, caption }: { routes: ModeMetrics[]; selected: TravelMode; caption: string }) {
@@ -22,6 +23,10 @@ export function RouteMap({ routes, selected, caption }: { routes: ModeMetrics[];
     [routes],
   );
   const main = lines.find((l) => l.mode === selected) ?? lines[0];
+  // Without a route the map rests on the default city.
+  const meta = useMeta();
+  const city = meta?.cities.find((c) => c.id === meta.default_city);
+  const start = main?.points[0] ?? (city && { longitude: city.center[0], latitude: city.center[1] });
 
   useEffect(() => {
     if (ready && main) map.current?.fitToCoordinates(main.points, { edgePadding: PADDING, animated: true });
@@ -33,7 +38,7 @@ export function RouteMap({ routes, selected, caption }: { routes: ModeMetrics[];
         ref={map}
         style={StyleSheet.absoluteFill}
         provider={PROVIDER_GOOGLE}
-        initialRegion={REGION}
+        initialRegion={start && { ...start, ...SPAN }}
         onMapReady={() => setReady(true)}
         rotateEnabled={false}
         pitchEnabled={false}
