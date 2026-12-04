@@ -20,7 +20,6 @@ const application = { ...python, files: [...python.files, /^[a-z][a-z0-9_]*\.jso
 
 const RULES = {
   'backend/app': application,
-  'backend/tests': python,
   'frontend/src': typescript,
   'mobile/src': typescript,
   docs: { dir: KEBAB_DIR, files: [/^(README|[a-z][a-z0-9-]*)\.md$/] },

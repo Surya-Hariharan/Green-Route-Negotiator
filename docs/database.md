@@ -90,8 +90,7 @@ python -m app.manage setup        # migrate, then seed
 python -c "from app.db import migrate; migrate.autogenerate('add something', 'v0002')"
 ```
 
-After editing `tables.py`, generate a migration against an up-to-date database, review it, and run the tests: one fails
-if the migrations and the declared schema differ. Startup applies migrations itself unless `AUTO_MIGRATE` is off, which
+After editing `tables.py`, generate a migration against an up-to-date database and review it. Startup applies migrations itself unless `AUTO_MIGRATE` is off, which
 it is by default in production; the container runs `setup` before serving.
 
 Files from before this schema (`greenroute_preferences.db`) are not read or converted.

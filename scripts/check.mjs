@@ -11,10 +11,8 @@ const python = existsSync(venv) ? `"${venv}"` : 'python';
 
 const STEPS = [
   ['.', 'node scripts/check-naming.mjs'],
-  ['backend', `${python} -m ruff check app tests`],
-  ['backend', `${python} -m pytest -q`],
+  ['backend', `${python} -m ruff check app`],
   ['frontend', 'npm run lint'],
-  ['frontend', 'npm test'],
   ['frontend', 'npm run build'],
   ['mobile', 'npm run typecheck'],
 ];

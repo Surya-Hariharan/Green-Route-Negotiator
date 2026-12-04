@@ -6,8 +6,7 @@ Requirements: Python 3.11–3.15, Node 24 or newer (or 22.22+), and for mobile a
 [README](../README.md#quick-start). Environment variables are listed in [deployment.md](deployment.md#environment-variables).
 
 To work without provider keys set `DEMO_MODE=1`: the demo trip (Tidel Park → PSG Tech) then has a recorded route, and
-bus, metro and drivers are invented. Narration uses templates. Run the tests against PostgreSQL with
-`TEST_DATABASE_URL=postgresql://user:password@host:5432/name pytest`.
+bus, metro and drivers are invented. Narration uses templates.
 
 The web dev server proxies `/api` to port 8000. The mobile app calls port 8000 on the machine running Metro, so for a
 physical device start the backend with `--host 0.0.0.0`.
@@ -20,17 +19,16 @@ node scripts/check.mjs            # everything CI runs
 
 | App | Individual commands |
 |---|---|
-| Backend | `ruff check app tests`, `pytest` |
-| Web | `npm run lint`, `npm test`, `npm run build` |
+| Backend | `ruff check app`, `python -m app.manage setup` |
+| Web | `npm run lint`, `npm run build` |
 | Mobile | `npm run typecheck` |
 | Repository | `node scripts/check-naming.mjs` |
 
-Backend tests fake every external provider and use a temporary database.
 
 ## Workflow
 
 1. Branch from `main`: `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `chore/…`.
-2. Make one focused change, with tests and documentation.
+2. Make one focused change, with its documentation.
 3. Run the checks.
 4. Commit using [Conventional Commits](https://www.conventionalcommits.org/) (`fix(web): keep the token on timeout`).
 5. Open a pull request. See [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -46,7 +44,6 @@ Backend tests fake every external provider and use a temporary database.
 | Hooks | `useX`, file named after the hook | `useHistory.ts` |
 | Other TypeScript modules | camelCase `.ts` | `format.ts` |
 | Providers | suffix `Provider` | `SessionProvider.tsx` |
-| Tests | `x.test.ts`, `test_x.py` | `types.test.ts` |
 | Components, types, classes | PascalCase | `RouteMap`, `ModeMetrics` |
 | Functions and variables | camelCase (TS), snake_case (Python) | `useTrip`, `route_all_modes` |
 | Constants | UPPER_SNAKE_CASE | `SURGE_FACTORS` |

@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), wit
 - Dockerfiles, `compose.yaml`, production configuration checks, and `python -m app.manage`.
 - Voice endpoints in the main backend, so mobile voice planning targets one API.
 - `/users/me/impact` and `/users/me/preference`.
-- Backend tests, repository checks, CI workflow, and documentation under `docs/`.
+- Repository checks, CI workflow, and documentation under `docs/`.
 - A web button for the traffic surge.
 
 ### Changed

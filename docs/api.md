@@ -152,5 +152,5 @@ estimated_user_cost_saving_inr, estimated_driver_cost_saving_inr, estimated_carb
 
 ## Changing the API
 
-Update `schemas.py`, `frontend/src/api/types.ts`, `mobile/src/api/types.ts`, the tests and this page together. Breaking
+Update `schemas.py`, `frontend/src/api/types.ts`, `mobile/src/api/types.ts` and this page together. Breaking
 changes belong under a new version prefix.

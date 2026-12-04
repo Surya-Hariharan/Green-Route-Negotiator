@@ -13,4 +13,3 @@
 *.keystore binary
 
 package-lock.json linguist-generated=true -diff
-backend/uv.lock linguist-generated=true -diff

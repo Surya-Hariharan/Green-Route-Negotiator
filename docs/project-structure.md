@@ -17,7 +17,6 @@
 │   │   ├── errors.py    Domain errors and their HTTP status
 │   │   ├── schemas.py   Request and response bodies
 │   │   └── main.py      Application entry point
-│   └── tests/
 ├── frontend/
 │   ├── public/          Static assets
 │   └── src/
@@ -45,7 +44,7 @@
 
 | Adding | Put it in |
 |---|---|
-| A business rule or formula | `backend/app/core/`, with a test |
+| A business rule or formula | `backend/app/core/` |
 | A third-party integration | `backend/app/services/` |
 | An endpoint | a router, its bodies in `schemas.py`, then both clients and [api.md](api.md) |
 | A web screen | `frontend/src/pages/`, registered in `App.tsx` |
@@ -58,6 +57,5 @@
 - **Shared libraries:** none, deliberately (see [architecture.md](architecture.md#design-decisions)).
 - **Infrastructure:** CI, a Dockerfile per web app and API, and `compose.yaml` at the root.
 - **Configuration** lives beside the app that reads it; repository-wide editor and git settings live at the root.
-- **Tests:** `backend/tests/`; web tests sit next to the file they cover as `*.test.ts`.
 
 Create a new directory when there is something to put in it, not before.
