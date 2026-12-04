@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from app.core import guardrails
 from app.core.adjust import COST_INR_PER_KM, apply_agent_adjustments, enrich, shared_car
 from app.core.agents.conditions import aqi_factor, exposure_units
 from app.core.coordinator import judge_baseline, judge_change, switch_verdict
@@ -249,3 +250,42 @@ def test_conditions_agent_rules_unsafe_options_out(context, blocked):
 def test_heuristic_intent(said, destination, origin, priority):
     got = parse_heuristic(said)
     assert (got["destination_query"], got["origin_query"], got["priority"]) == (destination, origin, priority)
+
+
+@pytest.mark.parametrize(("text", "modes"), [
+    ("ride a motor bike", {"two_wheeler"}),
+    ("a motor-bike", {"two_wheeler"}),
+    ("take a two-wheeler", {"two_wheeler"}),
+    ("a twoXwheeler", set()),
+    ("get on your bike", {"cycling"}),
+    ("book a shared ride", {"shared_car"}),
+])
+def test_mode_mentions(text, modes):
+    assert guardrails.mentioned_modes(text) == modes
+
+
+@pytest.mark.parametrize("text", ["It takes five minutes", "saves ten rupees", "about half an hour", "an hour faster"])
+def test_small_spelled_figures_are_refused(text):
+    with pytest.raises(guardrails.GuardrailError):
+        guardrails.render(text, {})
+
+
+@pytest.mark.parametrize("text", ["one of the options", "a two-wheeler", "a {walk} minute walk", "less CO2"])
+def test_ordinary_wording_is_allowed(text):
+    guardrails.render(text, {"walk": 4})
+
+
+@pytest.mark.parametrize(("said", "destination", "priority"), [
+    ("I need to get to the airport", "airport", None),
+    ("I need to reach Race Course", "Race Course", None),
+    ("I want to travel to Singanallur", "Singanallur", None),
+    ("how do I reach the bus stand", "bus stand", None),
+    ("can you take me to Brookefields mall by metro", "Brookefields mall", None),
+    ("take me to Ukkadam cheaply", "Ukkadam", "cost"),
+    ("get me to Peelamedu, the cheapest way please", "Peelamedu", "cost"),
+    ("navigate to Saibaba Colony avoiding pollution", "Saibaba Colony", "carbon"),
+    ("take me to the shop by the bus stand", "shop by the bus stand", None),
+])
+def test_spoken_destinations(said, destination, priority):
+    intent = parse_heuristic(said)
+    assert (intent["destination_query"].lower(), intent["priority"]) == (destination.lower(), priority)

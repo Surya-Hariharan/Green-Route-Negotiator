@@ -22,16 +22,18 @@ only if the sentence is not about travelling."""
 
 _DESTINATION_PATTERNS = [
     r"\bfrom\s+(?P<origin>.+?)\s+to\s+(?P<dest>.+)$",
-    r"\bi\s+(?:want|need|would\s+like|wanna)\s+to\s+go\s+to\s+(?P<dest>.+)$",
+    r"\bi(?:'d)?\s+(?:want|need|have|would\s+like|like|wanna)(?:\s+to)?\s+"
+    r"(?:(?:go|get|travel)\s+to|reach|be\s+at)\s+(?P<dest>.+)$",
     r"\b(?:take|bring|get|drive|send)\s+me\s+to\s+(?P<dest>.+)$",
-    r"\b(?:how\s+do\s+i\s+get\s+to|what's\s+the\s+best\s+way\s+to)\s+(?P<dest>.+)$",
+    r"\b(?:how\s+do\s+i\s+(?:get\s+to|reach)|what's\s+the\s+best\s+way\s+to(?:\s+reach)?)\s+(?P<dest>.+)$",
     r"\b(?:navigate|route|directions?)\s+to\s+(?P<dest>.+)$",
-    r"\b(?:i'?m\s+going\s+to|let'?s\s+go\s+to|going\s+to|go\s+to|head\s+to)\s+(?P<dest>.+)$",
+    r"\b(?:i'?m\s+going\s+to|let'?s\s+go\s+to|going\s+to|go\s+to|head\s+to|travel\s+to)\s+(?P<dest>.+)$",
 ]
 _PRIORITY_CUES = {
-    "speed": r"\b(fastest|quickest|fast as possible|in a hurry|running late|asap)\b",
-    "cost": r"\b(cheapest|cheap|save money|low cost|budget|affordable)\b",
-    "carbon": r"\b(greenest|eco[ -]?friendly|eco mode|emissions?|carbon|environment(?:al|ally)?|sustainab\w*)\b",
+    "speed": r"\b(fastest|quickest|quickly|fast as possible|in a hurry|running late|asap)\b",
+    "cost": r"\b(cheapest|cheaply|cheap|save money|low cost|budget|affordable)\b",
+    "carbon": r"\b(greenest|eco[ -]?friendly|eco mode|emissions?|carbon|pollut\w*"
+              r"|environment(?:al|ally)?|sustainab\w*)\b",
     "balanced": r"\b(balanced|don'?t mind|no preference)\b",
 }
 _TRAILING_NOISE = re.compile(
@@ -39,6 +41,9 @@ _TRAILING_NOISE = re.compile(
     r"|\s+(?:the\s+)?(?:fastest|quickest|cheapest|greenest|balanced)(?:\s+way|\s+route)?"
     r"|\s+(?:i'?m\s+)?(?:in\s+a\s+hurry|running\s+late)"
     r"|\s+from\s+(?:here|my\s+(?:current\s+)?location|current\s+location|where\s+i\s+am)"
+    r"|\s+(?:by|via|using|on)\s+(?:the\s+|a\s+)?"
+    r"(?:car|bus|metro|train|cycle|bicycle|bike|two[ -]?wheeler|scooter|shared\s+(?:car|ride))"
+    r"|\s+(?:cheaply|quickly|asap)|\s+(?:avoiding|with\s+(?:less|low))\s+(?:pollution|emissions)"
     r"|\s+right\s+now|\s+now|\s+today)+\s*$",
     re.IGNORECASE,
 )
@@ -48,7 +53,7 @@ _HERE = re.compile(r"^(?:here|my\s+(?:current\s+)?location|where\s+i\s+am|curren
 def _place_name(raw: object) -> str | None:
     if not isinstance(raw, str):
         return None
-    text = _TRAILING_NOISE.sub("", raw.strip().rstrip(".!?,"))
+    text = _TRAILING_NOISE.sub("", raw.strip().rstrip(".!?,")).rstrip(" .!?,")
     text = re.sub(r"^(?:the|a|an)\s+", "", text, flags=re.I).strip()
     if len(text) < 2 or text.lower() in {"null", "none", "unknown"} or _HERE.match(text):
         return None

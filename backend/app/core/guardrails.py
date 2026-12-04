@@ -9,12 +9,15 @@ _PLACEHOLDER = re.compile(r"\{([a-z0-9_.]+)\}")
 _UNIT_NAMES = re.compile(r"CO[2₂]", re.I)  # the one digit prose may contain
 _SPELLED_NUMBER = re.compile(
     r"\b(?:eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty"
-    r"|hundred|thousand|lakh|million|dozen)\b", re.I)
-_SHARED = re.compile(r"\b(?:shared[ -]cars?|car[ -]?pool\w*|ride[ -]?shar\w*)", re.I)
+    r"|hundred|thousand|lakh|million|dozen)\b"
+    # small numbers are ordinary words ("one of the options") unless they measure something
+    r"|\b(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|half(?:[ -]an?)?)[ -]+"
+    r"(?:minutes?|mins?|hours?|rupees?|grams?|kilograms?|kg|km|kilomet(?:er|re)s?|percent)\b", re.I)
+_SHARED = re.compile(r"\b(?:shared[ -](?:cars?|rides?)|car[ -]?pool\w*|ride[ -]?shar\w*)", re.I)
 _MODE_WORDS = {
     "car": r"cars?|driv(?:e|es|ing)",
-    "two_wheeler": r"two[ -_]wheelers?|motor ?bikes?|motorcycles?|scooters?",
-    "cycling": r"cycl(?:e|es|ing|ist)|bicycles?|bikes?",
+    "two_wheeler": r"two[ _-]?wheelers?|motor[ -]?bikes?|motorcycles?|scooters?",
+    "cycling": r"cycl(?:e|es|ing|ist)|bicycles?|(?<!motor )(?<!motor-)bikes?",
     "bus": r"bus(?:es)?",
     "metro": r"metro|trains?",
 }
@@ -35,7 +38,7 @@ def render(template: object, values: dict[str, float], modes: set[str] | None = 
     """Fill a model's template. `modes` limits which modes it may talk about."""
     if not isinstance(template, str) or not template.strip() or len(template) > MAX_CHARS:
         raise GuardrailError("narration is missing or too long")
-    prose = _UNIT_NAMES.sub("", _PLACEHOLDER.sub(" ", template))
+    prose = _UNIT_NAMES.sub("", _PLACEHOLDER.sub(" ~ ", template))  # ~ keeps "a {x} minute walk" legal
     if re.search(r"[\d{}]", prose) or _SPELLED_NUMBER.search(prose):
         raise GuardrailError(f"narration writes its own figure: {template!r}")
     if modes is not None and (stray := mentioned_modes(prose) - modes):
